@@ -138,6 +138,7 @@ public class ChouetteImportRouteBuilder extends AbstractChouetteRouteBuilder {
                             JobEvent.providerJobBuilder(e).timetableAction(action).state(State.PENDING).build();
                         })
                         .to(ROUTE_UPDATE_STATUS)
+                        .to(ROUTE_FARES_GTFS_IMPORT_ANNOUNCE)
                         .choice()
                             .when(header(GTFS_FLEX_ONLY).isEqualTo(true))
                                 .to("direct:skipChouetteForGtfsFlexOnly")
@@ -170,6 +171,7 @@ public class ChouetteImportRouteBuilder extends AbstractChouetteRouteBuilder {
 
         from("direct:skipChouetteForGtfsFlexOnly")
                 .log(LoggingLevel.INFO, correlation() + "GTFS file only contains GTFS-Flex data: skipping Chouette entirely")
+                .to(ROUTE_FARES_GTFS_IMPORT_ANNOUNCE)
                 .choice()
                     .when(exchange -> TimetableAction.FILE_ANALYZE.equals(ImportRouteBuilder.getTimeTableAction(exchange)))
                         .process(e -> {
@@ -410,6 +412,7 @@ public class ChouetteImportRouteBuilder extends AbstractChouetteRouteBuilder {
                     .to("direct:proceedResult")
                 .end()
                 .to(ROUTE_UPDATE_STATUS)
+                .wireTap(ROUTE_FARES_GTFS_IMPORT_TRACK_CHOUETTE_IMPORT)
                 .routeId("chouette-process-import-status");
 
         // Check that no other import jobs in status SCHEDULED exists for this referential. If so, do not trigger export

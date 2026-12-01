@@ -13,8 +13,11 @@ import org.springframework.stereotype.Component;
 import static no.rutebanken.marduk.Constants.GTFS_FLEX_ONLY;
 import static no.rutebanken.marduk.Constants.JOB_STATUS_JOB_TYPE;
 import static no.rutebanken.marduk.Constants.JOB_STATUS_ROUTING_DESTINATION;
+import static no.rutebanken.marduk.Constants.UTTU_IMPORT_ERROR;
 import static no.rutebanken.marduk.Constants.UTTU_IMPORT_STATUS;
 import static no.rutebanken.marduk.Constants.WORKLOW;
+import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_FARES_GTFS_IMPORT_CANCEL_FULL_FLEX;
+import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_FARES_GTFS_IMPORT_LAUNCH_FULL_FLEX;
 import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_UPDATE_STATUS;
 
 /**
@@ -82,22 +85,28 @@ public class UttuImportRouteBuilder extends AbstractChouetteRouteBuilder {
                     }
                 })
                 .to(ROUTE_UPDATE_STATUS)
+                .wireTap(ROUTE_FARES_GTFS_IMPORT_LAUNCH_FULL_FLEX)
                 .routeId("terminate-gtfs-flex-uttu-import");
 
         from("direct:handleGtfsFlexImportERROR")
                 .log(LoggingLevel.ERROR, correlation() + "Something went wrong on import")
                 .process(e -> {
-                    JobEvent.providerJobBuilder(e)
+                    JobEvent.Builder builder = JobEvent.providerJobBuilder(e)
                             .timetableAction(TimetableAction.IMPORT_UTTU)
                             .state(State.FAILED)
-                            .type(gtfsFlexJobType(e))
-                            .build();
+                            .type(gtfsFlexJobType(e));
+                    String error = e.getIn().getHeader(UTTU_IMPORT_ERROR, String.class);
+                    if (error != null) {
+                        builder.description(error);
+                    }
+                    builder.build();
 
                     if (e.getIn().getHeader(WORKLOW, String.class) != null) {
                         createMail.createMail(e, "GTFS", TimetableAction.IMPORT, false);
                     }
                 })
                 .to(ROUTE_UPDATE_STATUS)
+                .wireTap(ROUTE_FARES_GTFS_IMPORT_CANCEL_FULL_FLEX)
                 .routeId("handle-gtfs-flex-uttu-import-error");
     }
 }

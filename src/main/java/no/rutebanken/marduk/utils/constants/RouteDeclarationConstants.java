@@ -253,5 +253,29 @@ public class RouteDeclarationConstants {
     public static final String ROUTE_ID_VALIDATION_GENERAL_ERROR = "validationGeneralError";
     public static final String ROUTE_VALIDATION_GENERAL_ERROR = DIRECT_ROUTE_PREFIX + ROUTE_ID_VALIDATION_GENERAL_ERROR;
 
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_ANNOUNCE = "fares-gtfs-import-announce";
+    public static final String ROUTE_FARES_GTFS_IMPORT_ANNOUNCE = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_ANNOUNCE;
+
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_CANCEL_FULL_FLEX = "fares-gtfs-import-cancel-full-flex";
+    public static final String ROUTE_FARES_GTFS_IMPORT_CANCEL_FULL_FLEX = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_CANCEL_FULL_FLEX;
+
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_TRACK_CHOUETTE_IMPORT = "fares-gtfs-import-track-chouette-import";
+    public static final String ROUTE_FARES_GTFS_IMPORT_TRACK_CHOUETTE_IMPORT = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_TRACK_CHOUETTE_IMPORT;
+
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_LAUNCH_FULL_FLEX = "fares-gtfs-import-launch-full-flex";
+    public static final String ROUTE_FARES_GTFS_IMPORT_LAUNCH_FULL_FLEX = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_LAUNCH_FULL_FLEX;
+
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_START_POLLING = "fares-gtfs-import-start-polling";
+    public static final String ROUTE_FARES_GTFS_IMPORT_START_POLLING = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_START_POLLING;
+
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_POLL_STATUS = "fares-gtfs-import-poll-status";
+    public static final String FARES_GTFS_IMPORT_POLL_STATUS_QUEUE = DIRECT_JMS_ROUTE_PREFIX + "FaresGtfsImportPollStatusQueue";
+
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_CHECK_JOB_STATUS = "fares-gtfs-import-check-job-status";
+    public static final String ROUTE_FARES_GTFS_IMPORT_CHECK_JOB_STATUS = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_CHECK_JOB_STATUS;
+
+    public static final String ROUTE_ID_FARES_GTFS_IMPORT_RESCHEDULE_JOB = "fares-gtfs-import-reschedule-job";
+    public static final String ROUTE_FARES_GTFS_IMPORT_RESCHEDULE_JOB = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_RESCHEDULE_JOB;
+
 
 }
