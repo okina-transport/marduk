@@ -21,6 +21,7 @@ import no.rutebanken.marduk.exceptions.FileValidationException;
 import no.rutebanken.marduk.exceptions.MardukException;
 import no.rutebanken.marduk.routes.file.beans.FileTypeClassifierBean;
 import no.rutebanken.marduk.routes.file.beans.GtfsFileInputWithParameters;
+import no.rutebanken.marduk.services.FaresGtfsVersion;
 import no.rutebanken.marduk.routes.file.gtfs.StopTimesParser;
 import no.rutebanken.marduk.services.BlobStoreService;
 import no.rutebanken.marduk.services.FileSystemService;
@@ -470,6 +471,9 @@ public class ZipFileUtils {
         if (file.exists() && file.length() > 0) {
             Set<String> filenamesInZip = listFilesInZip(file);
             if (FileTypeClassifierBean.isGtfsZip(filenamesInZip)) {
+                if (Boolean.TRUE.equals(importFareFiles) && FaresGtfsVersion.of(filenamesInZip).isPresent()) {
+                    exchange.getIn().setHeader(FARES_GTFS_IMPORT_EXPECTED, true);
+                }
                 File originalGtfsFile = file;
                 try {
                     boolean gtfsFlexOnly = importGtfsFlex && stopTimesParser.hasOnlyFlexStopTimes(file);

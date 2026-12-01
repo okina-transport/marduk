@@ -62,6 +62,8 @@ public class Constants {
     public static final String EXTERNAL_REF_FIELD = "externalRefField";
     public static final String DRIVER_CONTROLLER_CODE_FIELD = "driverControllerCodeField";
     public static final String UTTU_IMPORT_STATUS = "uttuImportStatus";
+    public static final String UTTU_IMPORT_ERROR = "uttuImportError";
+    public static final String UTTU_UNREACHABLE_COUNTER = "uttuUnreachableCounter";
     public static final String GTFS_FLEX_FILE = "gtfsFlexFile";
     public static final String GTFS_FLEX_ONLY = "gtfsFlexOnly";
 
@@ -103,6 +105,12 @@ public class Constants {
     public static final String FARES_INCLUDED_HEADER = "faresIncluded";
     public static final String FLEX_INCLUDED_HEADER = "includeFlex";
     public static final String FARES_EXPORT_STATUS = "faresExportStatus";
+    public static final String FARES_GTFS_IMPORT_FOLDER = "faresGtfsImportFolder";
+    public static final String FARES_GTFS_IMPORT_PROVIDER = "faresGtfsImportProvider";
+    public static final String FARES_GTFS_IMPORT_STARTED = "faresGtfsImportStarted";
+    public static final String FARES_GTFS_IMPORT_EXPECTED = "faresGtfsImportExpected";
+    public static final String FARES_GTFS_IMPORT_UNREACHABLE_COUNTER = "faresUnreachableCounter";
+    public static final int FARES_GTFS_IMPORT_MAX_LOOKUP_RETRIES = 10;
     public static final String FLEX_EXPORT_STATUS = "FlexExportStatus";
     public static final String FARES_DIRECTORY = "faresDirectory";
     public static final String JSON_PART = "RutebankenJsonPart";
