@@ -45,6 +45,12 @@ public class LugRouteBuilder extends BaseRouteBuilder {
                 .end()
                 .routeId("post-process-completed");
 
+        from("direct:lugUnavailable")
+                .setHeader(POST_PROCESS_FAILED, constant(true))
+                .setHeader(POST_PROCESS_ERROR_MESSAGE, constant("Le service de post-traitement est indisponible : le post-traitement n'a pas pu être appliqué"))
+                .to("direct:postProcessFailed")
+                .routeId("post-process-lug-unavailable");
+
         from("direct:postProcessFailed")
                 .log(LoggingLevel.ERROR, "PostProcess ${header." + POST_PROCESS + "} failed : ${header." + POST_PROCESS_ERROR_MESSAGE + "}")
                 .process(e -> updateExportTemplateStatus(e, Status.FAILED))
@@ -68,8 +74,6 @@ public class LugRouteBuilder extends BaseRouteBuilder {
                     e.getIn().setHeader(NETEX_EXPORT_GLOBAL, pollJobStatusRoute.convertToBoolean(netexGlobalRaw));
                     e.getIn().setHeader(IS_SIMULATION_EXPORT, pollJobStatusRoute.convertToBoolean(simulationExpRaw));
 
-                    updateExportTemplateStatus(e, Status.FINISHED);
-
                     JobEvent.Builder event = JobEvent.providerJobBuilder(e);
                     if (e.getIn().getHeader(POST_PROCESS, String.class) != null) {
                         event.lugStatus(Status.FINISHED);
@@ -87,6 +91,7 @@ public class LugRouteBuilder extends BaseRouteBuilder {
                 .otherwise()
                     .to("direct:terminateChouettePostProcess")
                 .end()
+                .process(e -> updateExportTemplateStatus(e, Status.FINISHED))
                 .routeId("post-process-succeeded");
     }
 
