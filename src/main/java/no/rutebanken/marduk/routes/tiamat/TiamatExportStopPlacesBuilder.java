@@ -150,7 +150,13 @@ public class TiamatExportStopPlacesBuilder extends AbstractChouetteRouteBuilder 
                 .removeHeaders("CamelHttp*")
                 .removeHeaders("Authorization*")
                 .removeHeaders("Camel*")
-                .toD(lugUrl + "/api/mobi-iti/post-process")
+                .doTry()
+                    .toD(lugUrl + "/api/mobi-iti/post-process")
+                .doCatch(Exception.class)
+                    .log(LoggingLevel.ERROR, "Unable to send stop places export to LUG : ${exception.message}")
+                    .setHeader(POST_PROCESS_EXPORT_TYPE, constant("arret"))
+                    .to("direct:lugUnavailable")
+                .end()
                 .routeId("tiamat-stop-places-send-to-lug");
 
         from("direct:processTiamatExportEnd")

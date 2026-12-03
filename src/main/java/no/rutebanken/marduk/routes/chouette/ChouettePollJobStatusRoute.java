@@ -346,7 +346,13 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .removeHeaders("CamelHttp*")
                 .removeHeaders("Authorization*")
                 .removeHeaders("Camel*")
-                .toD(lugUrl + "/api/mobi-iti/post-process")
+                .doTry()
+                    .toD(lugUrl + "/api/mobi-iti/post-process")
+                .doCatch(Exception.class)
+                    .log(LoggingLevel.ERROR, correlation() + "Unable to send job to LUG : ${exception.message}")
+                    .setHeader(POST_PROCESS_EXPORT_TYPE, header(FILE_TYPE))
+                    .to("direct:lugUnavailable")
+                .end()
                 .routeId("send-to-LUG");
 
         from("direct:jobStatusDone")
