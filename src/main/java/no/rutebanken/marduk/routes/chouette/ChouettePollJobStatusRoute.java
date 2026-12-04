@@ -55,6 +55,12 @@ import static org.apache.camel.support.builder.PredicateBuilder.*;
 @Component
 public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
 
+    private static final String LOG_NAME = ChouettePollJobStatusRoute.class.getName();
+    // JMS property carried by the poll message: time (ms) at which the next poll was scheduled
+    private static final String POLL_SCHEDULED_AT = "pollScheduledAt";
+    private static final String POLL_ACTUAL_DELAY = "pollActualDelay";
+    private static final String POLL_SEND_DURATION = "pollSendDuration";
+
     @Value("${chouette.max.retries:3000}")
     private int maxRetries;
 
@@ -203,6 +209,11 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .validate(header(Constants.JOB_STATUS_ROUTING_DESTINATION).isNotNull())
                 .validate(header(Constants.JOB_STATUS_URL).isNotNull())
                 .validate(header(Constants.JOB_STATUS_JOB_TYPE).isNotNull())
+                .process(e -> {
+                    Long scheduledAt = e.getIn().getHeader(POLL_SCHEDULED_AT, Long.class);
+                    e.setProperty(POLL_ACTUAL_DELAY, scheduledAt == null ? "n/a (first poll)" : (System.currentTimeMillis() - scheduledAt) + " ms");
+                })
+                .log(LoggingLevel.DEBUG, LOG_NAME, correlation() + "Poll message received for job ${header." + JOB_ID + "} (loop ${header.loopCounter}) on thread ${threadName}: delay since scheduling = ${exchangeProperty." + POLL_ACTUAL_DELAY + "} (configured delay " + retryDelay + " ms)")
                 .to("direct:checkJobStatus")
                 .routeId("chouette-validate-job-status-parameters");
 
@@ -333,10 +344,15 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .end()
                 // Remove or ActiveMQ will think message is overdue and resend immediately
                 .removeHeader("scheduledJobId")
+                // Remove the Artemis scheduled delivery time of the consumed message, so that it is not copied to the new message
+                .removeHeader("_AMQ_SCHED_DELIVERY")
                 .setBody(constant(""))
-                .delay(retryDelay)
-                //.log(LoggingLevel.INFO,"Scheduling next polling message in ${header."+ActiveMQMessage.AMQ_SCHEDULED_DELAY+"}ms")
-                .to("jms:queue:ChouettePollStatusQueue")
+                .process(e -> e.getIn().setHeader(POLL_SCHEDULED_AT, System.currentTimeMillis()))
+                .log(LoggingLevel.DEBUG, LOG_NAME, correlation() + "Scheduling next poll for job ${header." + JOB_ID + "} (loop ${header.loopCounter}) with a broker delivery delay of " + retryDelay + " ms, on thread ${threadName}")
+                // Delivery delay handled by the Artemis broker (JMS 2.0), so that no Marduk thread is blocked while waiting
+                .to("jms:queue:ChouettePollStatusQueue?deliveryDelay=" + retryDelay)
+                .process(e -> e.setProperty(POLL_SEND_DURATION, System.currentTimeMillis() - e.getIn().getHeader(POLL_SCHEDULED_AT, Long.class)))
+                .log(LoggingLevel.DEBUG, LOG_NAME, correlation() + "Next poll for job ${header." + JOB_ID + "} handed to the broker in ${exchangeProperty." + POLL_SEND_DURATION + "} ms, thread ${threadName} released")
                 .routeId("chouette-reschedule-job");
 
 
