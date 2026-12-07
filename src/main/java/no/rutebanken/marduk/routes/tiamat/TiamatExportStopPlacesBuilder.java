@@ -9,15 +9,19 @@ import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.security.TokenService;
 import no.rutebanken.marduk.services.UserActionsLoggingService;
 import no.rutebanken.marduk.services.processors.GetTiamatFileProcessor;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.camel.Exchange;
+import org.apache.camel.ExchangePattern;
 import org.apache.camel.LoggingLevel;
-import org.apache.camel.component.http.HttpMethods;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import static no.rutebanken.marduk.Constants.*;
@@ -31,6 +35,8 @@ import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROU
 public class TiamatExportStopPlacesBuilder extends AbstractChouetteRouteBuilder {
 
     private static final String TIAMAT_EXPORT_ROUTING_DESTINATION = "direct:processTiamatExportResult";
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final String stopPlacesExportUrl;
     private final ExportToConsumersProcessor exportToConsumersProcessor;
@@ -177,14 +183,30 @@ public class TiamatExportStopPlacesBuilder extends AbstractChouetteRouteBuilder 
             .routeId("tiamat-stop-places-export-end-process");
 
 
+        from("direct:setLugFailed")
+                .process(e -> e.getIn().setBody(toPostProcessStatusMessage(e, "FAILED", e.getIn().getHeader(POST_PROCESS_ERROR_MESSAGE, String.class))))
+                .to("direct:sendPostProcessStatusToTiamat")
+                .routeId("tiamat-set-lug-failed");
+
         from("direct:setLugCompleted")
-                .setBody().constant(null)
-                .removeHeaders("*", JOB_ID)
-                .setHeader(Exchange.HTTP_METHOD, constant(HttpMethods.POST))
-                .process(e -> e.getIn().getHeaders().put("Authorization", tokenService.getAuthorizationHeader()))
-                .toD(stopPlacesExportUrl + "/setPostProcessCompleted/${header." + JOB_ID + "}")
-                .end()
+                .process(e -> e.getIn().setBody(toPostProcessStatusMessage(e, "COMPLETED", null)))
+                .to("direct:sendPostProcessStatusToTiamat")
                 .routeId("tiamat-set-lug-completed");
+
+        from("direct:sendPostProcessStatusToTiamat")
+                .removeHeaders("*")
+                .setExchangePattern(ExchangePattern.InOnly)
+                .log(LoggingLevel.INFO, "Sending post process status to tiamat : ${body}")
+                .to("jms:queue:" + TIAMAT_POST_PROCESS_STATUS_QUEUE)
+                .routeId("tiamat-send-post-process-status");
+    }
+
+    private String toPostProcessStatusMessage(Exchange e, String status, String errorMessage) throws JsonProcessingException {
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("jobId", e.getIn().getHeader(JOB_ID, Long.class));
+        message.put("status", status);
+        message.put("errorMessage", errorMessage);
+        return OBJECT_MAPPER.writeValueAsString(message);
     }
 
     private void feedExportFileName(HttpURLConnection con, Exchange e) {
