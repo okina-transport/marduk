@@ -59,6 +59,54 @@ class FtpImportDynamicFileIntegrationTest {
         assertThat(selectedFile.get().getName()).isEqualTo("exact_name.xml");
     }
 
+    @Test
+    void testSelectMostRecentFile_WithSameTimestamp_ShouldSelectGreatestName() {
+        ConfigurationFtp config = new ConfigurationFtp();
+        config.setFilename("^perrier_cal_correct.*\\.zip$");
+        config.setDynamicFilename(true);
+
+        FTPFile file2 = createMockFtpFile("perrier_cal_correct2.zip", 2026, 12, 6);
+        FTPFile file1 = createMockFtpFile("perrier_cal_correct1.zip", 2026, 12, 6);
+
+        // l'ordre renvoyé par le serveur ne doit pas influencer le choix
+        assertThat(ImportConfigurationRouteBuilder.selectMostRecentFile(new FTPFile[]{file1, file2}, config))
+                .get().extracting(FTPFile::getName).isEqualTo("perrier_cal_correct2.zip");
+        assertThat(ImportConfigurationRouteBuilder.selectMostRecentFile(new FTPFile[]{file2, file1}, config))
+                .get().extracting(FTPFile::getName).isEqualTo("perrier_cal_correct2.zip");
+    }
+
+    @Test
+    void testSelectMostRecentFile_WithSecondPrecision_ShouldSelectMostRecent() {
+        ConfigurationFtp config = new ConfigurationFtp();
+        config.setFilename("^perrier_cal_correct.*\\.zip$");
+        config.setDynamicFilename(true);
+
+        // timestamps tels que renvoyés par MDTM (à la seconde)
+        FTPFile newer = createMockFtpFile("perrier_cal_correct1.zip", 2026, 12, 6);
+        newer.getTimestamp().set(Calendar.SECOND, 28);
+        FTPFile older = createMockFtpFile("perrier_cal_correct2.zip", 2026, 12, 6);
+        older.getTimestamp().set(Calendar.SECOND, 27);
+
+        assertThat(ImportConfigurationRouteBuilder.selectMostRecentFile(new FTPFile[]{older, newer}, config))
+                .get().extracting(FTPFile::getName).isEqualTo("perrier_cal_correct1.zip");
+    }
+
+    @Test
+    void testSelectMostRecentFile_ShouldIgnoreDirectoriesAndMissingTimestamps() {
+        ConfigurationFtp config = new ConfigurationFtp();
+        config.setFilename("^export_.*");
+        config.setDynamicFilename(true);
+
+        FTPFile directory = createMockFtpFile("export_dir", 2026, 12, 7);
+        directory.setType(FTPFile.DIRECTORY_TYPE);
+        FTPFile noTimestamp = new FTPFile();
+        noTimestamp.setName("export_unparsed.zip");
+        FTPFile file = createMockFtpFile("export_v1.zip", 2026, 12, 1);
+
+        assertThat(ImportConfigurationRouteBuilder.selectMostRecentFile(new FTPFile[]{directory, noTimestamp, file}, config))
+                .get().extracting(FTPFile::getName).isEqualTo("export_v1.zip");
+    }
+
     /**
      * Utilitaire pour créer un faux fichier FTP avec un timestamp spécifique
      */
@@ -66,6 +114,7 @@ class FtpImportDynamicFileIntegrationTest {
         FTPFile file = new FTPFile();
         file.setName(name);
         Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        cal.clear();
         cal.set(year, month - 1, day, 12, 0);
         file.setTimestamp(cal);
         return file;
