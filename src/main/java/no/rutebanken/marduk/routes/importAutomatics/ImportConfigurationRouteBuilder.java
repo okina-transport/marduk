@@ -353,10 +353,12 @@ public class ImportConfigurationRouteBuilder extends AbstractChouetteRouteBuilde
                 log.error("{} Error listing files from FTP server", correlation());
                 throw new AutomaticImportException(ERROR_ACCESSING_IMPORT_FOLDER_OR_FILE, e);
             }
-            Optional<FTPFile> optionalFTPFile = selectMostRecentFile(files, configurationFtp);
+            FTPFile[] matchingFiles = filterMatchingFiles(files, configurationFtp);
+            refineTimestampsWithMdtm(ftpClient, configurationFtp.getFolder(), matchingFiles);
+            Optional<FTPFile> optionalFTPFile = selectMostRecentFile(matchingFiles, configurationFtp);
             if (optionalFTPFile.isPresent()) {
                 FTPFile file = optionalFTPFile.get();
-                LocalDateTime fileTimestamp = LocalDateTime.ofInstant(file.getTimestamp().toInstant(), file.getTimestamp().getTimeZone().toZoneId());
+                LocalDateTime fileTimestamp = LocalDateTime.ofInstant(file.getTimestamp().toInstant(), TimeZone.getDefault().toZoneId());
                 if (configurationFtp.getLastTimestamp() == null || fileTimestamp.isAfter(configurationFtp.getLastTimestamp())) {
                     String remotePath = Path.of(configurationFtp.getFolder(), file.getName()).toString();
                     try (InputStream importFile = ftpClient.retrieveFileStream(remotePath)) {
@@ -391,8 +393,18 @@ public class ImportConfigurationRouteBuilder extends AbstractChouetteRouteBuilde
         }
     }
 
-    public static Optional<FTPFile> selectMostRecentFile(FTPFile[] files, ConfigurationFtp config) {
+    /**
+     * Keeps the entries whose name matches the configured filename (regex if dynamic, exact name otherwise),
+     * excluding directories and entries without timestamp.
+     */
+    public static FTPFile[] filterMatchingFiles(FTPFile[] files, ConfigurationFtp config) {
+        if (files == null) {
+            return new FTPFile[0];
+        }
         return Arrays.stream(files)
+                .filter(Objects::nonNull)
+                .filter(ftpFile -> !ftpFile.isDirectory())
+                .filter(ftpFile -> ftpFile.getTimestamp() != null)
                 .filter(ftpFile -> {
                     if (config.getDynamicFilename()) {
                         return ftpFile.getName().matches(config.getFilename());
@@ -400,7 +412,36 @@ public class ImportConfigurationRouteBuilder extends AbstractChouetteRouteBuilde
                         return ftpFile.getName().equals(config.getFilename());
                     }
                 })
-                .max(Comparator.comparing(f -> f.getTimestamp()));
+                .toArray(FTPFile[]::new);
+    }
+
+    /**
+     * The LIST command only gives a minute (or day) precision: the MDTM command is used to get the exact
+     * modification time (second precision) of each file. If MDTM is not supported or fails, the LIST timestamp is kept.
+     */
+    private void refineTimestampsWithMdtm(FTPClient ftpClient, String folder, FTPFile[] files) {
+        for (FTPFile file : files) {
+            String remotePath = Path.of(folder, file.getName()).toString();
+            try {
+                FTPFile mdtmFile = ftpClient.mdtmFile(remotePath);
+                if (mdtmFile != null && mdtmFile.getTimestamp() != null) {
+                    file.setTimestamp(mdtmFile.getTimestamp());
+                } else {
+                    log.warn("{} MDTM unavailable for {} (reply: {}), LIST timestamp kept", correlation(), remotePath, ftpClient.getReplyString());
+                }
+            } catch (IOException e) {
+                log.warn("{} Error executing MDTM for {}, LIST timestamp kept", correlation(), remotePath, e);
+            }
+        }
+    }
+
+    /**
+     * Selects the most recent matching file. On equal timestamps, the greatest name (lexicographic order) is selected,
+     * so that the choice does not depend on the order returned by the FTP server.
+     */
+    public static Optional<FTPFile> selectMostRecentFile(FTPFile[] files, ConfigurationFtp config) {
+        return Arrays.stream(filterMatchingFiles(files, config))
+                .max(Comparator.comparing(FTPFile::getTimestamp).thenComparing(FTPFile::getName));
     }
 
     private Optional<Path> retrieveImportFromUrl(String referential, ImportConfiguration importConfiguration, ConfigurationUrl configurationUrl) throws AutomaticImportException {
