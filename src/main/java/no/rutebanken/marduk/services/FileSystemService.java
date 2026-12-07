@@ -84,7 +84,8 @@ public class FileSystemService {
 
     public File getNetexFaresFile(Exchange e) {
         String filename = e.getIn().getHeader(FARES_EXPORT_FILENAME, String.class);
-        File file = Path.of(faresStoragePath, "globalDirectory", filename).toFile();
+        String subFolder = StringUtils.defaultIfBlank(e.getIn().getHeader(FARES_EXPORT_SUBFOLDER, String.class), "globalDirectory");
+        File file = Path.of(faresStoragePath, subFolder, filename).toFile();
         e.getIn().setHeader("fileName", file.getName());
         e.getIn().setHeader(EXPORT_FILE_NAME, file.getName());
         return file;
