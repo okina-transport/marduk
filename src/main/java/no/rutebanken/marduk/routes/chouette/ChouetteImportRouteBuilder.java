@@ -323,6 +323,7 @@ public class ChouetteImportRouteBuilder extends AbstractChouetteRouteBuilder {
                     boolean allowGtfsFlex = !StringUtils.isEmpty(allowGtfsFlexStr) && Boolean.parseBoolean(allowGtfsFlexStr);
 
                     String externalRefField = e.getIn().getHeader(EXTERNAL_REF_FIELD, String.class);
+                    String routeExternalRefField = e.getIn().getHeader(ROUTE_EXTERNAL_REF_FIELD, String.class);
                     String driverControllerCodeField = e.getIn().getHeader(DRIVER_CONTROLLER_CODE_FIELD, String.class);
 
                     rawImportParameters.setFileName(fileName);
@@ -361,6 +362,7 @@ public class ChouetteImportRouteBuilder extends AbstractChouetteRouteBuilder {
                     rawImportParameters.setOverwriteLineInformation(overwriteLineInformation);
                     rawImportParameters.setAllowGtfsFlex(allowGtfsFlex);
                     rawImportParameters.setExternalRefField(externalRefField);
+                    rawImportParameters.setRouteExternalRefField(routeExternalRefField);
                     rawImportParameters.setDriverControllerCodeField(driverControllerCodeField);
                     e.getIn().setHeader(JSON_PART, getStringImportParameters(rawImportParameters));
                     userActionsLoggingService.recordUserAction(e);

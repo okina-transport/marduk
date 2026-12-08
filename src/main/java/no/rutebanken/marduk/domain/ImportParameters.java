@@ -42,6 +42,7 @@ public class ImportParameters {
     private Boolean overwriteLineInformation;
     private Boolean allowGtfsFlex;
     private String externalRefField;
+    private String routeExternalRefField;
     private String driverControllerCodeField;
 
     public Long getId() {
@@ -339,6 +340,14 @@ public class ImportParameters {
 
     public void setExternalRefField(String externalRefField) {
         this.externalRefField = externalRefField;
+    }
+
+    public String getRouteExternalRefField() {
+        return routeExternalRefField;
+    }
+
+    public void setRouteExternalRefField(String routeExternalRefField) {
+        this.routeExternalRefField = routeExternalRefField;
     }
 
     public String getDriverControllerCodeField() {
