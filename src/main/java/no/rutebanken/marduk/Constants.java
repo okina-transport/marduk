@@ -60,6 +60,7 @@ public class Constants {
     public static final String LUG_STATUS = "lugStatus";
     public static final String ALLOW_GTFS_FLEX = "allowGtfsFlex";
     public static final String EXTERNAL_REF_FIELD = "externalRefField";
+    public static final String ROUTE_EXTERNAL_REF_FIELD = "routeExternalRefField";
     public static final String DRIVER_CONTROLLER_CODE_FIELD = "driverControllerCodeField";
     public static final String UTTU_IMPORT_STATUS = "uttuImportStatus";
     public static final String UTTU_IMPORT_ERROR = "uttuImportError";

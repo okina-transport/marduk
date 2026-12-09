@@ -120,6 +120,9 @@ public class GtfsImportParameters extends ChouetteJobParameters {
         @JsonProperty("external_ref_field")
         private String externalRefField = null;
 
+        @JsonProperty("route_external_ref_field")
+        private String routeExternalRefField = null;
+
         @JsonProperty("driver_controller_code_field")
         private String driverControllerCodeField = null;
     }
@@ -176,6 +179,7 @@ public class GtfsImportParameters extends ChouetteJobParameters {
         gtfsImport.fillMissingCoordinates = rawImportParameters.getFillMissingCoordinates();
         gtfsImport.allowGtfsFlex = rawImportParameters.isAllowGtfsFlex();
         gtfsImport.externalRefField = rawImportParameters.getExternalRefField();
+        gtfsImport.routeExternalRefField = rawImportParameters.getRouteExternalRefField();
         gtfsImport.driverControllerCodeField = rawImportParameters.getDriverControllerCodeField();
 
         return gtfsImportParameters;

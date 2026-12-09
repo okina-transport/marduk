@@ -48,6 +48,7 @@ public class RawImportParameters {
     private boolean overwriteLineInformation;
     private boolean allowGtfsFlex;
     private String externalRefField;
+    private String routeExternalRefField;
     private String driverControllerCodeField;
 
     public String getFileName() {
@@ -346,6 +347,14 @@ public class RawImportParameters {
 
     public void setExternalRefField(String externalRefField) {
         this.externalRefField = externalRefField;
+    }
+
+    public String getRouteExternalRefField() {
+        return routeExternalRefField;
+    }
+
+    public void setRouteExternalRefField(String routeExternalRefField) {
+        this.routeExternalRefField = routeExternalRefField;
     }
 
     public String getDriverControllerCodeField() {
