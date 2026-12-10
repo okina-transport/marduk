@@ -207,6 +207,7 @@ public class Constants {
     public static final String POST_PROCESS_FAILED = "POST_PROCESS_FAILED";
     public static final String POST_PROCESS_ERROR_MESSAGE = "POST_PROCESS_ERROR_MESSAGE";
     public static final String POST_PROCESS_EXPORT_TYPE = "JobType";
+    public static final String TIAMAT_POST_PROCESS_STATUS_QUEUE = "TiamatPostProcessStatusQueue";
 
     public static final String EXPORT_TO_CONSUMER_STATUS = "exportToConsumerStatus";
     public static final String EXPORT_TO_CONSUMER_DATA = "exportToConsumerDATA";
