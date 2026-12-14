@@ -7,11 +7,19 @@ import org.apache.camel.ProducerTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 
 import static no.rutebanken.marduk.Constants.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,10 +53,6 @@ class UserActionsLoggingServiceTest {
 
         when(exchange.getIn()).thenReturn(message);
     }
-
-    // -------------------------------------------------------------------------
-    // recordUserAction(LogEntryDto)
-    // -------------------------------------------------------------------------
 
     @Test
     void recordUserAction_logEntry_whenDisabled_doesNotCallProducer() {
@@ -84,10 +88,6 @@ class UserActionsLoggingServiceTest {
                 .contains(ORG_VALUE);
     }
 
-    // -------------------------------------------------------------------------
-    // recordValidation
-    // -------------------------------------------------------------------------
-
     @Test
     void recordValidation_sendsValidationEntry() {
         when(message.getHeader(USER, String.class)).thenReturn(USER_VALUE);
@@ -109,41 +109,26 @@ class UserActionsLoggingServiceTest {
         verifyNoInteractions(producer);
     }
 
-    // -------------------------------------------------------------------------
-    // recordParkingExport
-    // -------------------------------------------------------------------------
+    static Stream<Arguments> simpleExports() {
+        return Stream.of(
+                Arguments.of("PARKING_EXPORT", (BiConsumer<UserActionsLoggingService, Exchange>) UserActionsLoggingService::recordParkingExport),
+                Arguments.of("POI_EXPORT", (BiConsumer<UserActionsLoggingService, Exchange>) UserActionsLoggingService::recordPoiExport),
+                Arguments.of("FARES_EXPORT", (BiConsumer<UserActionsLoggingService, Exchange>) UserActionsLoggingService::recordFaresExport)
+        );
+    }
 
-    @Test
-    void recordParkingExport_sendsParkingExportEntry() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("simpleExports")
+    void recordSimpleExport_sendsExpectedActionType(String expectedActionType, BiConsumer<UserActionsLoggingService, Exchange> recordMethod) {
         when(message.getHeader(USER, String.class)).thenReturn(USER_VALUE);
         when(message.getHeader(CHOUETTE_REFERENTIAL, String.class)).thenReturn(ORG_VALUE);
 
-        serviceEnabled.recordParkingExport(exchange);
+        recordMethod.accept(serviceEnabled, exchange);
 
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
         verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("PARKING-EXPORT");
+        assertThat(bodyCaptor.getValue()).contains(expectedActionType);
     }
-
-    // -------------------------------------------------------------------------
-    // recordPoiExport
-    // -------------------------------------------------------------------------
-
-    @Test
-    void recordPoiExport_sendsPoiExportEntry() {
-        when(message.getHeader(USER, String.class)).thenReturn(USER_VALUE);
-        when(message.getHeader(CHOUETTE_REFERENTIAL, String.class)).thenReturn(ORG_VALUE);
-
-        serviceEnabled.recordPoiExport(exchange);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("POI-EXPORT");
-    }
-
-    // -------------------------------------------------------------------------
-    // recordStopExport
-    // -------------------------------------------------------------------------
 
     @Test
     void recordStopExport_sendsStopExportWithMetadata() {
@@ -158,30 +143,10 @@ class UserActionsLoggingServiceTest {
         verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
         String body = bodyCaptor.getValue();
         assertThat(body)
-                .contains("STOP-EXPORT")
+                .contains("STOP_EXPORT")
                 .contains("exportExternalIds")
                 .contains("exportGeneratedMissingQuays");
     }
-
-    // -------------------------------------------------------------------------
-    // recordFaresExport
-    // -------------------------------------------------------------------------
-
-    @Test
-    void recordFaresExport_sendsFaresExportEntry() {
-        when(message.getHeader(USER, String.class)).thenReturn(USER_VALUE);
-        when(message.getHeader(CHOUETTE_REFERENTIAL, String.class)).thenReturn(ORG_VALUE);
-
-        serviceEnabled.recordFaresExport(exchange);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("FARES-EXPORT");
-    }
-
-    // -------------------------------------------------------------------------
-    // recordUserAction(Exchange) — dispatch by JSON_PART
-    // -------------------------------------------------------------------------
 
     @Test
     void recordUserAction_exchange_whenAnalyzeIsTrue_doesNotCallProducer() {
@@ -202,76 +167,23 @@ class UserActionsLoggingServiceTest {
         verifyNoInteractions(producer);
     }
 
-    @Test
-    void recordUserAction_exchange_gtfsImport_dispatchesGtfsImport() {
-        String jsonPart = buildJsonPart("gtfs-import");
-        stubExchangeForImport(jsonPart);
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({
+            "gtfs-import,         GTFS_IMPORT",
+            "netexprofile-import, NETEX_IMPORT",
+            "neptune-import,      NEPTUNE_IMPORT",
+            "gtfs-export,         GTFS_EXPORT",
+            "netexprofile-export, NETEX_EXPORT",
+            "neptune-export,      NEPTUNE_EXPORT"
+    })
+    void recordUserAction_exchange_dispatchesByJsonPartType(String nodeKey, String expectedActionType) {
+        stubExchangeForImport(buildJsonPart(nodeKey));
 
         serviceEnabled.recordUserAction(exchange);
 
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
         verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("GTFS-IMPORT");
-    }
-
-    @Test
-    void recordUserAction_exchange_netexImport_dispatchesNetexImport() {
-        String jsonPart = buildJsonPart("netexprofile-import");
-        stubExchangeForImport(jsonPart);
-
-        serviceEnabled.recordUserAction(exchange);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("NETEX-IMPORT");
-    }
-
-    @Test
-    void recordUserAction_exchange_neptuneImport_dispatchesNeptuneImport() {
-        String jsonPart = buildJsonPart("neptune-import");
-        stubExchangeForImport(jsonPart);
-
-        serviceEnabled.recordUserAction(exchange);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("NEPTUNE-IMPORT");
-    }
-
-    @Test
-    void recordUserAction_exchange_gtfsExport_dispatchesGtfsExport() {
-        String jsonPart = buildJsonPart("gtfs-export");
-        stubExchangeForImport(jsonPart);
-
-        serviceEnabled.recordUserAction(exchange);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("GTFS-EXPORT");
-    }
-
-    @Test
-    void recordUserAction_exchange_netexExport_dispatchesNetexExport() {
-        String jsonPart = buildJsonPart("netexprofile-export");
-        stubExchangeForImport(jsonPart);
-
-        serviceEnabled.recordUserAction(exchange);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("NETEX-EXPORT");
-    }
-
-    @Test
-    void recordUserAction_exchange_neptuneExport_dispatchesNeptuneExport() {
-        String jsonPart = buildJsonPart("neptune-export");
-        stubExchangeForImport(jsonPart);
-
-        serviceEnabled.recordUserAction(exchange);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("NEPTUNE-EXPORT");
+        assertThat(bodyCaptor.getValue()).contains(expectedActionType);
     }
 
     @Test
@@ -284,12 +196,9 @@ class UserActionsLoggingServiceTest {
         verifyNoInteractions(producer);
     }
 
-    // -------------------------------------------------------------------------
-    // recordPredefinedImport
-    // -------------------------------------------------------------------------
-
-    @Test
-    void recordPredefinedImport_serializesConfigAndSends() {
+    @ParameterizedTest(name = "forceImport={0}")
+    @ValueSource(booleans = {false, true})
+    void recordPredefinedImport_serializesConfigAndForceImport(boolean forceImport) {
         when(message.getHeader(USER, String.class)).thenReturn(USER_VALUE);
         when(message.getHeader(CHOUETTE_REFERENTIAL, String.class)).thenReturn(ORG_VALUE);
 
@@ -297,29 +206,14 @@ class UserActionsLoggingServiceTest {
         config.setName("my-import");
         config.setActivated(true);
 
-        serviceEnabled.recordPredefinedImport(exchange, config, false);
+        serviceEnabled.recordPredefinedImport(exchange, config, forceImport);
 
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
         verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
         assertThat(bodyCaptor.getValue())
-                .contains("PREDEFINED-IMPORT")
+                .contains("PREDEFINED_IMPORT")
                 .contains("my-import")
-                .contains("\\\"forceImport\\\":false");
-    }
-
-    @Test
-    void recordPredefinedImport_whenForced_tracesForceImport() {
-        when(message.getHeader(USER, String.class)).thenReturn(USER_VALUE);
-        when(message.getHeader(CHOUETTE_REFERENTIAL, String.class)).thenReturn(ORG_VALUE);
-
-        ImportConfiguration config = new ImportConfiguration();
-        config.setName("my-import");
-
-        serviceEnabled.recordPredefinedImport(exchange, config, true);
-
-        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(producer).sendBody(eq(QUEUE), bodyCaptor.capture());
-        assertThat(bodyCaptor.getValue()).contains("\\\"forceImport\\\":true");
+                .contains("\\\"forceImport\\\":" + forceImport);
     }
 
     @Test
@@ -331,10 +225,6 @@ class UserActionsLoggingServiceTest {
 
         verifyNoInteractions(producer);
     }
-
-    // -------------------------------------------------------------------------
-    // helpers
-    // -------------------------------------------------------------------------
 
     private void stubExchangeForImport(String jsonPart) {
         when(message.getHeader(ANALYZE_ACTION, Boolean.class)).thenReturn(null);
