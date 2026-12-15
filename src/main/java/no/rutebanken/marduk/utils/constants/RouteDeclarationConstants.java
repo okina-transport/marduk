@@ -68,6 +68,8 @@ public class RouteDeclarationConstants {
 
     public static final String ROUTE_ID_ADMIN_TIMETABLE_NETEX_MERGED_EXPORT = "admin-timetable-netex-merged-export";
     public static final String ROUTE_ADMIN_TIMETABLE_NETEX_MERGED_EXPORT = DIRECT_ROUTE_PREFIX + ROUTE_ID_ADMIN_TIMETABLE_NETEX_MERGED_EXPORT;
+    public static final String ROUTE_ID_ADMIN_TH_SM_GENERATE = "admin-th-sm-generate";
+    public static final String ROUTE_ADMIN_TH_SM_GENERATE = DIRECT_ROUTE_PREFIX + ROUTE_ID_ADMIN_TH_SM_GENERATE;
 
     // BY PROVIDER
     public static final String ROUTE_ID_ADMIN_CHOUETTE_IMPORT = "admin-chouette-import";
@@ -286,5 +288,27 @@ public class RouteDeclarationConstants {
     public static final String ROUTE_ID_FARES_GTFS_IMPORT_RESCHEDULE_JOB = "fares-gtfs-import-reschedule-job";
     public static final String ROUTE_FARES_GTFS_IMPORT_RESCHEDULE_JOB = DIRECT_ROUTE_PREFIX + ROUTE_ID_FARES_GTFS_IMPORT_RESCHEDULE_JOB;
 
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_GENERATION_QUARTZ = "chouette-th-sm-generation-quartz";
+
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_GENERATION_CRON = "chouette-th-sm-generation-cron";
+    public static final String ROUTE_CHOUETTE_TH_SM_GENERATION_CRON = DIRECT_ROUTE_PREFIX + ROUTE_ID_CHOUETTE_TH_SM_GENERATION_CRON;
+
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_GENERATION_ON_TRANSFER = "chouette-th-sm-generation-on-transfer";
+    public static final String ROUTE_CHOUETTE_TH_SM_GENERATION_ON_TRANSFER = DIRECT_ROUTE_PREFIX + ROUTE_ID_CHOUETTE_TH_SM_GENERATION_ON_TRANSFER;
+
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_GENERATE = "chouette-th-sm-generate";
+    public static final String ROUTE_CHOUETTE_TH_SM_GENERATE = DIRECT_ROUTE_PREFIX + ROUTE_ID_CHOUETTE_TH_SM_GENERATE;
+
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_START_GENERATION = "chouette-th-sm-start-generation";
+    public static final String ROUTE_CHOUETTE_TH_SM_START_GENERATION = DIRECT_ROUTE_PREFIX + ROUTE_ID_CHOUETTE_TH_SM_START_GENERATION;
+
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_PROCESS_GENERATION_RESPONSE = "chouette-th-sm-process-generation-response";
+    public static final String ROUTE_CHOUETTE_TH_SM_PROCESS_GENERATION_RESPONSE = DIRECT_ROUTE_PREFIX + ROUTE_ID_CHOUETTE_TH_SM_PROCESS_GENERATION_RESPONSE;
+
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_POLL_GENERATION = "chouette-th-sm-poll-generation";
+    public static final String CHOUETTE_TH_SM_POLL_QUEUE = DIRECT_JMS_ROUTE_PREFIX + "ThSmPollQueue";
+
+    public static final String ROUTE_ID_CHOUETTE_TH_SM_RESCHEDULE_POLL = "chouette-th-sm-reschedule-poll";
+    public static final String ROUTE_CHOUETTE_TH_SM_RESCHEDULE_POLL = DIRECT_ROUTE_PREFIX + ROUTE_ID_CHOUETTE_TH_SM_RESCHEDULE_POLL;
 
 }

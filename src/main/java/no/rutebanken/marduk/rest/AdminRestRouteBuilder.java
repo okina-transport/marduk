@@ -23,6 +23,7 @@ import no.rutebanken.marduk.domain.BlobStoreFiles.File;
 import no.rutebanken.marduk.exceptions.MardukException;
 import no.rutebanken.marduk.routes.BaseRouteBuilder;
 import no.rutebanken.marduk.routes.blobstore.BlobStoreRoute;
+import no.rutebanken.marduk.routes.chouette.ChouetteThSmGenerationRouteBuilder;
 import no.rutebanken.marduk.routes.chouette.json.JobResponse;
 import no.rutebanken.marduk.routes.chouette.json.Status;
 import no.rutebanken.marduk.routes.status.JobEvent;
@@ -44,6 +45,9 @@ import org.rutebanken.helper.organisation.AuthorizationConstants;
 import org.rutebanken.helper.organisation.NotAuthenticatedException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.net.URLDecoder;
@@ -365,6 +369,15 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
                 .responseMessage().code(200).endResponseMessage()
                 .responseMessage().code(500).message(INTERNAL_ERROR).endResponseMessage()
                 .to(ROUTE_ADMIN_TIMETABLE_NETEX_MERGED_EXPORT)
+
+                .post("/th-sm/datasets/{referential}/generations")
+                .description("Creates a tracked TH SM csv generation in Chouette for a referential. Returns the correlationId of the generation")
+                .param().name("referential").type(RestParamType.path).required(Boolean.TRUE).description("Referential (dataset code)").endParam()
+                .produces(MediaType.APPLICATION_JSON)
+                .responseMessage().code(202).message("Generation accepted").endResponseMessage()
+                .responseMessage().code(404).message("Unknown referential").endResponseMessage()
+                .responseMessage().code(500).message(INTERNAL_ERROR).endResponseMessage()
+                .to(ROUTE_ADMIN_TH_SM_GENERATE)
 
                 .get(SWAGGER_ENDPOINT)
                 .apiDocs(false)
@@ -1030,6 +1043,46 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
                 .removeHeaders(ALL_CAMEL_HTTP)
                 .setExchangePattern(ExchangePattern.InOnly)
                 .to("jms:queue:NetexExportMergedQueue");
+
+        from(ROUTE_ADMIN_TH_SM_GENERATE)
+                .routeId(ROUTE_ID_ADMIN_TH_SM_GENERATE)
+                .process(e -> authorizationService.verifyAtLeastOne(new AuthorizationClaim(AuthorizationConstants.ROLE_ROUTE_DATA_ADMIN)))
+                .process(e -> {
+                    String referential = e.getIn().getHeader("referential", String.class);
+                    Provider provider = getProviderRepository().getByReferential(referential)
+                            .orElseThrow(() -> new NotFoundException("Unknown referential: " + referential));
+                    // Username from the token only: request headers are client-controlled
+                    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                    String username = authentication == null || authentication instanceof AnonymousAuthenticationToken
+                            ? null : authentication.getName();
+                    String correlationId = UUID.randomUUID().toString();
+                    e.setProperty(CORRELATION_ID, correlationId);
+                    e.getIn().setHeader(CORRELATION_ID, correlationId);
+                    e.getIn().setHeader(CHOUETTE_REFERENTIAL, provider.getChouetteInfo().getReferential());
+                    e.getIn().setHeader(PROVIDER_ID, provider.getId());
+                    e.getIn().setHeader(USER, username);
+                    e.getIn().setHeader(TH_SM_ORIGIN, ChouetteThSmGenerationRouteBuilder.ORIGIN_ISHTAR);
+                })
+                .log(LoggingLevel.INFO, correlation() + "TH SM generation requested by ${header." + USER + "}")
+                .removeHeaders(ALL_CAMEL_HTTP)
+                .setBody(constant((Object) null))
+                .to(ROUTE_CHOUETTE_TH_SM_GENERATE)
+                .removeHeaders("Camel*")
+                .process(e -> {
+                    String correlationId = e.getProperty(CORRELATION_ID, String.class);
+                    Integer chouetteStatus = e.getProperty(ChouetteThSmGenerationRouteBuilder.HTTP_STATUS, Integer.class);
+                    if (chouetteStatus != null && (chouetteStatus < 200 || chouetteStatus > 299)) {
+                        Map<String, Object> body = new LinkedHashMap<>();
+                        String error = ChouetteThSmGenerationRouteBuilder.rejectionError(e);
+                        body.put("error", error != null ? error : "Chouette HTTP " + chouetteStatus);
+                        body.put("correlationId", correlationId);
+                        e.getIn().setHeader(HTTP_RESPONSE_CODE, chouetteStatus);
+                        e.getIn().setBody(body);
+                    } else {
+                        e.getIn().setHeader(HTTP_RESPONSE_CODE, 202);
+                        e.getIn().setBody(Map.of("correlationId", correlationId));
+                    }
+                });
 
     }
 
