@@ -40,6 +40,7 @@ import static no.rutebanken.marduk.Constants.PROVIDER_ID;
 import static no.rutebanken.marduk.Constants.RECIPIENTS;
 import static no.rutebanken.marduk.Constants.WORKLOW;
 import static no.rutebanken.marduk.utils.Utils.getLastPathElementOfUrl;
+import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_CHOUETTE_TH_SM_GENERATION_ON_TRANSFER;
 import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_UPDATE_STATUS;
 
 /**
@@ -101,6 +102,8 @@ public class ChouetteTransferToDataspaceRouteBuilder extends AbstractChouetteRou
  		        .when(simple("${header.action_report_result} == 'OK'"))
 				 	.process(e -> JobEvent.providerJobBuilder(e).timetableAction(JobEvent.TimetableAction.DATASPACE_TRANSFER).state(State.OK).build())
 					.to(ROUTE_UPDATE_STATUS)
+					// Regenerate the TH SM file of the transferred referential, asynchronously so it cannot fail the transfer
+					.wireTap(ROUTE_CHOUETTE_TH_SM_GENERATION_ON_TRANSFER)
 					.process(e -> {
 	            		// Update provider, now context switches to next provider level
 	            		Provider currentProvider = getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class));
@@ -108,6 +111,7 @@ public class ChouetteTransferToDataspaceRouteBuilder extends AbstractChouetteRou
 	            		e.getIn().setHeader(Constants.PROVIDER_ID, currentProvider.chouetteInfo.migrateDataToProvider);
 					})
 					.to("direct:checkScheduledJobsBeforeTriggeringRBSpaceValidation")
+				.endChoice()
  		        .when(simple("${header.action_report_result} == 'NOK'"))
  		        	.log(LoggingLevel.INFO,correlation() + "Transfer failed")
 				 	.process(this::setStateAndSendMailFailed)

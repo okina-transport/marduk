@@ -239,5 +239,8 @@ public class Constants {
     public static final String INPUT_OFFER_ZIP_FILE_PATH = "inputOfferZipFilePath";
 
     public static final String UTTU_JOB_ID = "UttuJobId";
+
+    public static final String TH_SM_ORIGIN = "ThSmOrigin";
+    public static final String TH_SM_GENERATION_ID = "ThSmGenerationId";
 }
 
