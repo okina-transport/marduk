@@ -31,6 +31,7 @@ import no.rutebanken.marduk.security.AuthorizationService;
 import no.rutebanken.marduk.services.*;
 import no.rutebanken.marduk.services.processors.FileValidationProcessor;
 import no.rutebanken.marduk.services.processors.MultiPartProcessor;
+import no.rutebanken.marduk.utils.FileUtils;
 import org.apache.camel.Body;
 import org.apache.camel.Exchange;
 import org.apache.camel.ExchangePattern;
@@ -829,7 +830,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
         Map headers = (Map) e.getIn().getBody(Map.class).get(HEADERS);
 
         if (headers != null) {
-            return (String) headers.get(EXPORT_SIMULATION_NAME);
+            return FileUtils.toSafeFileName((String) headers.get(EXPORT_SIMULATION_NAME));
         }
         return null;
     }
@@ -885,7 +886,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
                 e.getIn().setHeader(DISCARD_COMMERCIAL_POINTS, headers.get(DISCARD_COMMERCIAL_POINTS));
             }
             if (headers.get(EXPORTED_FILENAME) != null) {
-                e.getIn().setHeader(EXPORTED_FILENAME, headers.get(EXPORTED_FILENAME));
+                e.getIn().setHeader(EXPORTED_FILENAME, FileUtils.toSafeFileName((String) headers.get(EXPORTED_FILENAME)));
             }
             if (headers.get(STOP_ID_PREFIX) != null) {
                 e.getIn().setHeader(STOP_ID_PREFIX, headers.get(STOP_ID_PREFIX));

@@ -3,6 +3,7 @@ package no.rutebanken.marduk.routes.chouette;
 import no.rutebanken.marduk.domain.*;
 import no.rutebanken.marduk.repository.ProviderRepository;
 import no.rutebanken.marduk.services.UserActionsLoggingService;
+import no.rutebanken.marduk.utils.FileUtils;
 import org.apache.camel.Exchange;
 import org.apache.camel.Processor;
 import org.apache.camel.ProducerTemplate;
@@ -116,7 +117,7 @@ public class MultipleExportProcessor implements Processor {
         }
 
         if (export.getExportedFileName() != null) {
-            exchange.getIn().getHeaders().put(EXPORTED_FILENAME, export.getExportedFileName());
+            exchange.getIn().getHeaders().put(EXPORTED_FILENAME, FileUtils.toSafeFileName(export.getExportedFileName()));
         }
 
         if (export.getIdFormat() != null) {
@@ -257,7 +258,7 @@ public class MultipleExportProcessor implements Processor {
         headers.put(IS_SIMULATION_EXPORT, false);
         headers.put(KEEP_ORIGINAL_ID, keepOriginalId);
         if (StringUtils.isNotBlank(export.getExportedFileName())){
-            headers.put(FILE_NAME, export.getExportedFileName());
+            headers.put(FILE_NAME, FileUtils.toSafeFileName(export.getExportedFileName()));
         }else{
             headers.put(FILE_NAME, "export-" + export.getId() + "-" + export.getName());
         }
@@ -265,7 +266,7 @@ public class MultipleExportProcessor implements Processor {
         headers.put(CURRENT_EXPORT, exportJsonMapper.toJson(export));
         headers.put(EXPORT_GENERATED_MISSING_QUAYS, export.isExportGeneratedMissingQuays());
         headers.put(EXPORT_EXTERNAL_IDS, export.isExportExternalIds());
-        headers.put(EXPORTED_FILENAME, export.getExportedFileName());
+        headers.put(EXPORTED_FILENAME, FileUtils.toSafeFileName(export.getExportedFileName()));
         if (export.getPostProcess() != null){
             headers.put(POST_PROCESS, export.getPostProcess());
         }

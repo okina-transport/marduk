@@ -10,6 +10,7 @@ import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.text.Normalizer;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -26,6 +27,14 @@ public class FileUtils {
 
     private FileUtils() {
         throw new IllegalStateException("Utility class");
+    }
+
+    public static String toSafeFileName(String fileName) {
+        if (StringUtils.isBlank(fileName)) {
+            return null;
+        }
+        String withoutAccents = Normalizer.normalize(fileName.trim(), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return withoutAccents.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
     public static Path createTemporaryFile(Exchange exchange) {

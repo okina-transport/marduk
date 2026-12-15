@@ -8,6 +8,7 @@ import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.security.TokenService;
 import no.rutebanken.marduk.services.*;
 import no.rutebanken.marduk.utils.CipherEncryption;
+import no.rutebanken.marduk.utils.FileUtils;
 import org.apache.camel.Exchange;
 import org.apache.camel.Processor;
 import org.apache.commons.lang3.BooleanUtils;
@@ -120,7 +121,8 @@ public class ExportToConsumersProcessor implements Processor {
                 try {
                     InputStream streamToUpload = getInputStream(exchange);
 
-                    String filePath = StringUtils.isNotEmpty(export.getExportedFileName()) ? export.getExportedFileName() : (String) exchange.getIn().getHeaders().get(EXPORT_FILE_NAME);
+                    String safeExportedFileName = FileUtils.toSafeFileName(export.getExportedFileName());
+                    String filePath = StringUtils.isNotEmpty(safeExportedFileName) ? safeExportedFileName : (String) exchange.getIn().getHeaders().get(EXPORT_FILE_NAME);
 
                     log.info("Envoi du fichier : {} vers le consommateur : {} - de type {} - Espace de données {}",filePath, consumer.getName(), consumer.getType().name(), referential);
 

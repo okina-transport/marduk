@@ -71,7 +71,7 @@ public class MergeOfferAndFlexInGTFSProcessor implements Processor {
         String chouetteJobDirectory = chouetteStoragePath + "/" + referential + "/data/" + chouetteJobId;
         String offerFileName = exchange.getIn().getHeader(EXPORTED_FILENAME, String.class);
         if (StringUtils.isBlank(offerFileName) && StringUtils.isNotBlank(exchange.getIn().getHeader(EXPORT_NAME, String.class))){
-            String exportName = exchange.getIn().getHeader(EXPORT_NAME, String.class);
+            String exportName = FileUtils.toSafeFileName(exchange.getIn().getHeader(EXPORT_NAME, String.class));
             offerFileName = exportName.endsWith(".zip") ? exportName : exportName + ".zip";
         }
         Path offerFilePath = Path.of(chouetteJobDirectory, offerFileName);
@@ -323,7 +323,7 @@ public class MergeOfferAndFlexInGTFSProcessor implements Processor {
         String chouetteJobDirectory = chouetteStoragePath + "/" + referential + "/data/" + chouetteJobId;
         String offerFileName = exchange.getIn().getHeader(EXPORTED_FILENAME, String.class);
         if (StringUtils.isBlank(offerFileName) && StringUtils.isNotBlank(exchange.getIn().getHeader(EXPORT_NAME, String.class))){
-            String exportName = exchange.getIn().getHeader(EXPORT_NAME, String.class);
+            String exportName = FileUtils.toSafeFileName(exchange.getIn().getHeader(EXPORT_NAME, String.class));
             offerFileName = exportName.endsWith(".zip") ? exportName : exportName + ".zip";
         }
         Path source = Path.of(chouetteJobDirectory, offerFileName);
