@@ -23,6 +23,7 @@ import no.rutebanken.marduk.routes.chouette.json.AgencyParameters;
 import no.rutebanken.marduk.routes.chouette.json.IdParameters;
 import no.rutebanken.marduk.routes.chouette.json.Parameters;
 import no.rutebanken.marduk.routes.file.ZipFileUtils;
+import no.rutebanken.marduk.utils.FileUtils;
 import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.routes.status.JobEvent.State;
 import no.rutebanken.marduk.routes.status.JobEvent.TimetableAction;
@@ -97,7 +98,7 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
                     if(!e.getIn().getHeader(GTFS_EXPORT_GLOBAL, Boolean.class)){
                         exportName = org.springframework.util.StringUtils.hasText(e.getIn().getHeader(EXPORTED_FILENAME, String.class)) ?
                                 (String) e.getIn().getHeader(EXPORTED_FILENAME) :
-                                e.getIn().getHeader(EXPORT_NAME, String.class).replace(" ","_");
+                                FileUtils.toSafeFileName(e.getIn().getHeader(EXPORT_NAME, String.class));
                     }
                     e.getIn().setHeader(FILE_NAME, exportName);
                     e.getIn().setHeader(FILE_TYPE, "gtfs");
@@ -350,7 +351,7 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
         AttributionsExportModes attributionsExportModes = e.getIn().getHeader(EXPORT_ATTRIBUTIONS) != null ? AttributionsExportModes.valueOf((String) e.getIn().getHeader(EXPORT_ATTRIBUTIONS)) : AttributionsExportModes.NONE;
         String exportedFilename = "gtfs.zip";
         if(!e.getIn().getHeader(GTFS_EXPORT_GLOBAL, Boolean.class)){
-            exportedFilename = e.getIn().getHeader(EXPORTED_FILENAME) != null ? (String) e.getIn().getHeader(EXPORTED_FILENAME) : exportName.replace(" ","_") + ".zip";
+            exportedFilename = e.getIn().getHeader(EXPORTED_FILENAME) != null ? (String) e.getIn().getHeader(EXPORTED_FILENAME) : FileUtils.toSafeFileName(exportName) + ".zip";
         }
 
 
