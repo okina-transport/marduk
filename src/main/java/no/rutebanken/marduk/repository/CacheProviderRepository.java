@@ -163,6 +163,7 @@ public class CacheProviderRepository implements ProviderRepository {
         return null;
     }
 
+    @Override
     public Optional<Provider> getByReferential(String referential) {
         return StringUtils.isNotBlank(referential) ? cache.asMap().values().stream().filter(p -> referential.equalsIgnoreCase(p.getChouetteInfo().getReferential())).findAny() : Optional.empty();
     }
