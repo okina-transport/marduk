@@ -38,6 +38,7 @@ public class ExportTemplate implements Serializable {
     private Boolean exportAllLines;
     private boolean exportGeneratedMissingQuays;
     private boolean exportExternalIds;
+    private boolean generateExportDiff;
     private String status;
     private boolean includeFares;
     private boolean serviceJourneyTripObjectName;
@@ -279,6 +280,14 @@ public class ExportTemplate implements Serializable {
 
     public void setExportExternalIds(boolean exportExternalIds) {
         this.exportExternalIds = exportExternalIds;
+    }
+
+    public boolean isGenerateExportDiff() {
+        return generateExportDiff;
+    }
+
+    public void setGenerateExportDiff(boolean generateExportDiff) {
+        this.generateExportDiff = generateExportDiff;
     }
 
     public Boolean getExportAllLines() {
