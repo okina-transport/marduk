@@ -29,6 +29,8 @@ import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.security.AuthorizationClaim;
 import no.rutebanken.marduk.security.AuthorizationService;
 import no.rutebanken.marduk.services.*;
+import no.rutebanken.marduk.services.exportdiff.ExportDiffFileService;
+import no.rutebanken.marduk.services.exportdiff.ExportDiffType;
 import no.rutebanken.marduk.services.processors.FileValidationProcessor;
 import no.rutebanken.marduk.services.processors.MultiPartProcessor;
 import no.rutebanken.marduk.utils.FileUtils;
@@ -40,6 +42,7 @@ import org.apache.camel.model.dataformat.JsonLibrary;
 import org.apache.camel.model.rest.RestBindingMode;
 import org.apache.camel.model.rest.RestParamType;
 import org.apache.camel.model.rest.RestPropertyDefinition;
+import org.apache.commons.lang3.EnumUtils;
 import org.rutebanken.helper.organisation.AuthorizationConstants;
 import org.rutebanken.helper.organisation.NotAuthenticatedException;
 import org.springframework.beans.factory.annotation.Value;
@@ -103,13 +106,16 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
 
     private final UserActionsLoggingService userActionsLoggingService;
 
+    private final ExportDiffFileService exportDiffFileService;
+
     public AdminRestRouteBuilder(AuthorizationService authorizationService,
                                  BlobStoreService blobStoreService,
                                  FileSystemService fileSystemService,
                                  MultiPartProcessor multiPartProcessor,
                                  FileValidationProcessor fileValidationProcessor,
                                  ChouetteValidationScheduleService chouetteValidationScheduleService,
-                                 FaresScheduleService faresScheduleService, UserActionsLoggingService userActionsLoggingService) {
+                                 FaresScheduleService faresScheduleService, UserActionsLoggingService userActionsLoggingService,
+                                 ExportDiffFileService exportDiffFileService) {
         this.authorizationService = authorizationService;
         this.blobStoreService = blobStoreService;
         this.fileSystemService = fileSystemService;
@@ -118,6 +124,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
         this.chouetteValidationScheduleService = chouetteValidationScheduleService;
         this.faresScheduleService = faresScheduleService;
         this.userActionsLoggingService = userActionsLoggingService;
+        this.exportDiffFileService = exportDiffFileService;
     }
 
 
@@ -128,7 +135,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
         RestPropertyDefinition corsAllowedHeaders = new RestPropertyDefinition();
         corsAllowedHeaders.setKey("Access-Control-Allow-Headers");
         corsAllowedHeaders.setValue("Origin, Accept, X-Requested-With, Content-Type, Access-Control-Request-Method, " +
-                "Access-Control-Request-Headers, Authorization, x-okina-referential, RutebankenUser, RutebankenDescription, EXPORT_LINES_IDS, EXPORT_START_DATE, EXPORT_END_DATE, ImportType, routeMerge, splitCharacter, commercialPointIdPrefixToRemove, quayIdPrefixToRemove, areaCentroidPrefixToRemove, linePrefixToRemove, stopAreaPrefixToRemove, ignoreCommercialPoints, analysisJobId, cleanMode, keepBoardingAlightingPossibility, keepStopGeolocalisation, keepStopNames, removeParentStations, importShapesFile, updateStopAccessibility, railUICprocessing, generateMapMatching, routesReorganization, distanceGeolocation, routeSortOrder, netexImportLayouts, netexImportColors, useTargetNetwork, targetNetwork, renameRoutesAfterMerge, importFareFiles, recomputeStopPlacesLocation, importTargetRoutes, exportGeneratedMissingQuays, overwriteLineInformation, exportExternalIds, CronExpression");
+                "Access-Control-Request-Headers, Authorization, x-okina-referential, RutebankenUser, RutebankenDescription, EXPORT_LINES_IDS, EXPORT_START_DATE, EXPORT_END_DATE, ImportType, routeMerge, splitCharacter, commercialPointIdPrefixToRemove, quayIdPrefixToRemove, areaCentroidPrefixToRemove, linePrefixToRemove, stopAreaPrefixToRemove, ignoreCommercialPoints, analysisJobId, cleanMode, keepBoardingAlightingPossibility, keepStopGeolocalisation, keepStopNames, removeParentStations, importShapesFile, updateStopAccessibility, railUICprocessing, generateMapMatching, routesReorganization, distanceGeolocation, routeSortOrder, netexImportLayouts, netexImportColors, useTargetNetwork, targetNetwork, renameRoutesAfterMerge, importFareFiles, recomputeStopPlacesLocation, importTargetRoutes, exportGeneratedMissingQuays, overwriteLineInformation, exportExternalIds, generateExportDiff, CronExpression");
 
         RestPropertyDefinition corsAllowedOrigin = new RestPropertyDefinition();
         corsAllowedOrigin.setKey("Access-Control-Allow-Origin");
@@ -794,6 +801,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
 
         declareMapAdminRoute();
         declareTimeTableAdminByProviderRoute();
+        declareExportDiffRoutes();
     }
 
 
@@ -1267,6 +1275,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
                 .routeId(ROUTE_ID_ADMIN_CHOUETTE_EXPORT_NETEX)
                 .process(e -> e.getIn().setHeader(EXPORT_GENERATED_MISSING_QUAYS, getHeaders(e, EXPORT_GENERATED_MISSING_QUAYS)))
                 .process(e -> e.getIn().setHeader(EXPORT_EXTERNAL_IDS, getHeaders(e, EXPORT_EXTERNAL_IDS)))
+                .process(e -> e.getIn().setHeader(GENERATE_EXPORT_DIFF, getHeaders(e, GENERATE_EXPORT_DIFF)))
                 .setHeader(PROVIDER_ID, header(PROVIDER))
                 .setHeader(NO_GTFS_EXPORT, constant(true))
                 .setHeader(NETEX_EXPORT_GLOBAL, constant(false))
@@ -1368,6 +1377,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
                 .routeId(ROUTE_ID_ADMIN_TIAMAT_EXPORT_STOPS)
                 .process(e -> e.getIn().setHeader(EXPORT_GENERATED_MISSING_QUAYS, getHeaders(e, EXPORT_GENERATED_MISSING_QUAYS)))
                 .process(e -> e.getIn().setHeader(EXPORT_EXTERNAL_IDS, getHeaders(e, EXPORT_EXTERNAL_IDS)))
+                .process(e -> e.getIn().setHeader(GENERATE_EXPORT_DIFF, getHeaders(e, GENERATE_EXPORT_DIFF)))
                 .setHeader(PROVIDER_ID, header(PROVIDER))
                 .to(ROUTE_AUTHORIZE_REQUEST)
                 .validate(e -> getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)) != null)
@@ -1597,6 +1607,58 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
                 .log(LoggingLevel.INFO, correlation() + "Delete scheduler import configuration")
                 .removeHeaders(ALL_CAMEL_HTTP)
                 .to("direct:deleteSchedulerValidationExport");
+    }
+
+    /**
+     * Declared apart from the other endpoints of the provider: javac fails with a StackOverflowError when their call chain gets longer
+     */
+    private void declareExportDiffRoutes() {
+        rest("/timetable_admin/{providerId}")
+                .get("/export-diffs")
+                .description("List ids of the export jobs having a diff file, by export type (offer, stops)")
+                .param().name(PROVIDER).type(RestParamType.path).description(PROVIDER_DESCRIPTION).dataType(INTEGER).endParam()
+                .bindingMode(RestBindingMode.off)
+                .consumes(MediaType.TEXT_PLAIN)
+                .produces(MediaType.APPLICATION_JSON)
+                .responseMessage().code(200).endResponseMessage()
+                .responseMessage().code(500).message(INVALID_PROVIDER).endResponseMessage()
+                .to(ROUTE_ADMIN_EXPORT_DIFF_LIST)
+
+                .get("/export-diffs/{exportDiffType}/{jobId}")
+                .description("Download the diff (CSV) between a NeTEx export and the previous one")
+                .param().name(PROVIDER).type(RestParamType.path).description(PROVIDER_DESCRIPTION).dataType(INTEGER).endParam()
+                .param().name("exportDiffType").type(RestParamType.path).description("Export type").allowableValues("offer", "stops").endParam()
+                .param().name("jobId").type(RestParamType.path).description("Job id (chouette for offer, tiamat for stops)").dataType(INTEGER).endParam()
+                .bindingMode(RestBindingMode.off)
+                .consumes(MediaType.TEXT_PLAIN)
+                .produces(X_OCTET_STREAM)
+                .responseMessage().code(200).endResponseMessage()
+                .responseMessage().code(404).message("No diff for this job").endResponseMessage()
+                .to(ROUTE_ADMIN_EXPORT_DIFF_DOWNLOAD);
+
+        from(ROUTE_ADMIN_EXPORT_DIFF_LIST)
+                .routeId(ROUTE_ID_ADMIN_EXPORT_DIFF_LIST)
+                .setHeader(PROVIDER_ID, header(PROVIDER))
+                .to(ROUTE_AUTHORIZE_REQUEST)
+                .validate(e -> getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)) != null)
+                .removeHeaders(ALL_CAMEL_HTTP)
+                .process(e -> e.getIn().setBody(exportDiffFileService.listJobIds(e.getIn().getHeader(PROVIDER_ID, Long.class))))
+                .marshal().json(JsonLibrary.Jackson);
+
+        from(ROUTE_ADMIN_EXPORT_DIFF_DOWNLOAD)
+                .routeId(ROUTE_ID_ADMIN_EXPORT_DIFF_DOWNLOAD)
+                .setHeader(PROVIDER_ID, header(PROVIDER))
+                .to(ROUTE_AUTHORIZE_REQUEST)
+                .validate(e -> getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)) != null)
+                .removeHeaders(ALL_CAMEL_HTTP)
+                .process(e -> {
+                    ExportDiffType type = EnumUtils.getEnumIgnoreCase(ExportDiffType.class, e.getIn().getHeader("exportDiffType", String.class));
+                    java.io.File file = type == null ? null : exportDiffFileService.getFile(e.getIn().getHeader(PROVIDER_ID, Long.class), type, e.getIn().getHeader("jobId", Long.class));
+                    e.getIn().setBody(file);
+                    if (file == null) {
+                        e.getIn().setHeader(HTTP_RESPONSE_CODE, 404);
+                    }
+                });
     }
 
     public void declareMapAdminRoute() {

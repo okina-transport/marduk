@@ -229,6 +229,7 @@ public class Constants {
 
     public static final String EXPORT_GENERATED_MISSING_QUAYS = "exportGeneratedMissingQuays";
     public static final String EXPORT_EXTERNAL_IDS = "exportExternalIds";
+    public static final String GENERATE_EXPORT_DIFF = "generateExportDiff";
     public static final String HAS_POST_PROCESS = "hasPostProcess";
 
     public static final String ALLOW_NON_STANDARD_GTFS = "allowNonStandardGtfs";

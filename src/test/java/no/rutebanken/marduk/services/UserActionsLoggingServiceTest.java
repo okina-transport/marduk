@@ -136,6 +136,7 @@ class UserActionsLoggingServiceTest {
         when(message.getHeader(CHOUETTE_REFERENTIAL, String.class)).thenReturn(ORG_VALUE);
         when(message.getHeader(EXPORT_EXTERNAL_IDS, String.class)).thenReturn("true");
         when(message.getHeader(EXPORT_GENERATED_MISSING_QUAYS, String.class)).thenReturn("false");
+        when(message.getHeader(GENERATE_EXPORT_DIFF, String.class)).thenReturn("true");
 
         serviceEnabled.recordStopExport(exchange);
 
@@ -145,7 +146,8 @@ class UserActionsLoggingServiceTest {
         assertThat(body)
                 .contains("STOP_EXPORT")
                 .contains("exportExternalIds")
-                .contains("exportGeneratedMissingQuays");
+                .contains("exportGeneratedMissingQuays")
+                .contains("generateExportDiff");
     }
 
     @Test

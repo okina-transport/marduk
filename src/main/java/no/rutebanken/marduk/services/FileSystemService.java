@@ -333,6 +333,24 @@ public class FileSystemService {
         }
     }
 
+    /**
+     * Path of the last export kept to be compared with the next one.
+     * Stored outside of job directories and of marduk numeric directories, so that old files purges do not delete it.
+     *
+     * @param referential referential of the export
+     * @param exportKey   identifies exports that can be compared with each other
+     */
+    public Path getPreviousExportPath(String referential, String exportKey) {
+        return getExportDiffDirectory(referential).resolve(exportKey).resolve("previous.zip");
+    }
+
+    /**
+     * Directory of export diffs of a referential, with one subdirectory by export key
+     */
+    public Path getExportDiffDirectory(String referential) {
+        return Paths.get(chouetteStoragePath, referential, "export-diff");
+    }
+
     public boolean deleteDirectoryFromStorage(String directory) {
         File startDir = new File(chouetteStoragePath + File.separator + directory);
         try (Stream<Path> walk = Files.walk(startDir.toPath())) {
