@@ -96,6 +96,12 @@ public class RouteDeclarationConstants {
     public static final String ROUTE_ID_ADMIN_OFFER_FILE_DOWNLOAD = "admin-offer-file-download";
     public static final String ROUTE_ADMIN_OFFER_FILE_DOWNLOAD = DIRECT_ROUTE_PREFIX + ROUTE_ID_ADMIN_OFFER_FILE_DOWNLOAD;
 
+    public static final String ROUTE_ID_ADMIN_EXPORT_DIFF_LIST = "admin-export-diff-list";
+    public static final String ROUTE_ADMIN_EXPORT_DIFF_LIST = DIRECT_ROUTE_PREFIX + ROUTE_ID_ADMIN_EXPORT_DIFF_LIST;
+
+    public static final String ROUTE_ID_ADMIN_EXPORT_DIFF_DOWNLOAD = "admin-export-diff-download";
+    public static final String ROUTE_ADMIN_EXPORT_DIFF_DOWNLOAD = DIRECT_ROUTE_PREFIX + ROUTE_ID_ADMIN_EXPORT_DIFF_DOWNLOAD;
+
     public static final String ROUTE_ID_ADMIN_CHOUETTE_STATS = "admin-chouette-stats";
     public static final String ROUTE_ADMIN_CHOUETTE_STATS = DIRECT_ROUTE_PREFIX + ROUTE_ID_ADMIN_CHOUETTE_STATS;
 

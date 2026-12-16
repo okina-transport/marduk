@@ -30,6 +30,7 @@ import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.security.AuthorizationClaim;
 import no.rutebanken.marduk.security.AuthorizationService;
 import no.rutebanken.marduk.services.*;
+import no.rutebanken.marduk.services.exportdiff.ExportDiffFileService;
 import no.rutebanken.marduk.services.processors.FileValidationProcessor;
 import no.rutebanken.marduk.services.processors.MultiPartProcessor;
 import no.rutebanken.marduk.utils.FileUtils;
@@ -107,13 +108,16 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
 
     private final UserActionsLoggingService userActionsLoggingService;
 
+    private final ExportDiffFileService exportDiffFileService;
+
     public AdminRestRouteBuilder(AuthorizationService authorizationService,
                                  BlobStoreService blobStoreService,
                                  FileSystemService fileSystemService,
                                  MultiPartProcessor multiPartProcessor,
                                  FileValidationProcessor fileValidationProcessor,
                                  ChouetteValidationScheduleService chouetteValidationScheduleService,
-                                 FaresScheduleService faresScheduleService, UserActionsLoggingService userActionsLoggingService) {
+                                 FaresScheduleService faresScheduleService, UserActionsLoggingService userActionsLoggingService,
+                                 ExportDiffFileService exportDiffFileService) {
         this.authorizationService = authorizationService;
         this.blobStoreService = blobStoreService;
         this.fileSystemService = fileSystemService;
@@ -122,6 +126,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
         this.chouetteValidationScheduleService = chouetteValidationScheduleService;
         this.faresScheduleService = faresScheduleService;
         this.userActionsLoggingService = userActionsLoggingService;
+        this.exportDiffFileService = exportDiffFileService;
     }
 
 
@@ -807,6 +812,7 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
 
         declareMapAdminRoute();
         declareTimeTableAdminByProviderRoute();
+        declareExportDiffRoutes();
     }
 
 
@@ -1650,6 +1656,58 @@ public class AdminRestRouteBuilder extends BaseRouteBuilder {
                 .log(LoggingLevel.INFO, correlation() + "Delete scheduler import configuration")
                 .removeHeaders(ALL_CAMEL_HTTP)
                 .to("direct:deleteSchedulerValidationExport");
+    }
+
+    /**
+     * Declared apart from the other endpoints of the provider: javac fails with a StackOverflowError when their call chain gets longer
+     */
+    private void declareExportDiffRoutes() {
+        rest("/timetable_admin/{providerId}")
+                .get("/export-diffs")
+                .description("List the last diff file of each export template having one")
+                .param().name(PROVIDER).type(RestParamType.path).description(PROVIDER_DESCRIPTION).dataType(INTEGER).endParam()
+                .bindingMode(RestBindingMode.off)
+                .consumes(MediaType.TEXT_PLAIN)
+                .produces(MediaType.APPLICATION_JSON)
+                .responseMessage().code(200).endResponseMessage()
+                .responseMessage().code(500).message(INVALID_PROVIDER).endResponseMessage()
+                .to(ROUTE_ADMIN_EXPORT_DIFF_LIST)
+
+                .get("/export-diffs/{templateId}")
+                .description("Download the diff (CSV) between the last NeTEx export of a template and the previous one")
+                .param().name(PROVIDER).type(RestParamType.path).description(PROVIDER_DESCRIPTION).dataType(INTEGER).endParam()
+                .param().name("templateId").type(RestParamType.path).description("Export template id").dataType(INTEGER).endParam()
+                .bindingMode(RestBindingMode.off)
+                .consumes(MediaType.TEXT_PLAIN)
+                .produces(X_OCTET_STREAM)
+                .responseMessage().code(200).endResponseMessage()
+                .responseMessage().code(404).message("No diff for this template").endResponseMessage()
+                .to(ROUTE_ADMIN_EXPORT_DIFF_DOWNLOAD);
+
+        from(ROUTE_ADMIN_EXPORT_DIFF_LIST)
+                .routeId(ROUTE_ID_ADMIN_EXPORT_DIFF_LIST)
+                .setHeader(PROVIDER_ID, header(PROVIDER))
+                .to(ROUTE_AUTHORIZE_REQUEST)
+                .validate(e -> getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)) != null)
+                .removeHeaders(ALL_CAMEL_HTTP)
+                .process(e -> e.getIn().setBody(exportDiffFileService.listDiffs(e.getIn().getHeader(PROVIDER_ID, Long.class))))
+                .marshal().json(JsonLibrary.Jackson);
+
+        from(ROUTE_ADMIN_EXPORT_DIFF_DOWNLOAD)
+                .routeId(ROUTE_ID_ADMIN_EXPORT_DIFF_DOWNLOAD)
+                .setHeader(PROVIDER_ID, header(PROVIDER))
+                .to(ROUTE_AUTHORIZE_REQUEST)
+                .validate(e -> getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)) != null)
+                .removeHeaders(ALL_CAMEL_HTTP)
+                .process(e -> {
+                    java.io.File file = exportDiffFileService.getFile(e.getIn().getHeader(PROVIDER_ID, Long.class), e.getIn().getHeader("templateId", Long.class));
+                    e.getIn().setBody(file);
+                    if (file == null) {
+                        e.getIn().setHeader(HTTP_RESPONSE_CODE, 404);
+                    } else {
+                        e.getIn().setHeader("Content-Disposition", "attachment; filename=\"" + file.getName() + "\"");
+                    }
+                });
     }
 
     public void declareMapAdminRoute() {

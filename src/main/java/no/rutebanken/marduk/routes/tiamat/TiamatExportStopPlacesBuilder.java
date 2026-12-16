@@ -8,6 +8,7 @@ import no.rutebanken.marduk.routes.chouette.json.Job;
 import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.security.TokenService;
 import no.rutebanken.marduk.services.UserActionsLoggingService;
+import no.rutebanken.marduk.services.processors.ExportDiffProcessor;
 import no.rutebanken.marduk.services.processors.GetTiamatFileProcessor;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,10 +47,11 @@ public class TiamatExportStopPlacesBuilder extends AbstractChouetteRouteBuilder 
     private final String lugUrl;
     private final TokenService tokenService;
     private final UserActionsLoggingService userActionsLoggingService;
+    private final ExportDiffProcessor exportDiffProcessor;
 
     public TiamatExportStopPlacesBuilder(@Value("${stop-places-export.api.url}") String stopPlacesExportUrl, ExportToConsumersProcessor exportToConsumersProcessor, GetTiamatFileProcessor getTiamatFileProcessor,
                                          UpdateExportTemplateProcessor updateExportTemplateProcessor, NotifyExportTemplateJobCompletionProcessor notifyExportTemplateJobCompletionProcessor,
-                                         @Value("${lug.url}") String lugUrl, TokenService tokenService, UserActionsLoggingService userActionsLoggingService) {
+                                         @Value("${lug.url}") String lugUrl, TokenService tokenService, UserActionsLoggingService userActionsLoggingService, ExportDiffProcessor exportDiffProcessor) {
         this.stopPlacesExportUrl = stopPlacesExportUrl;
         this.exportToConsumersProcessor = exportToConsumersProcessor;
         this.getTiamatFileProcessor = getTiamatFileProcessor;
@@ -58,6 +60,7 @@ public class TiamatExportStopPlacesBuilder extends AbstractChouetteRouteBuilder 
         this.lugUrl = lugUrl;
         this.tokenService = tokenService;
         this.userActionsLoggingService = userActionsLoggingService;
+        this.exportDiffProcessor = exportDiffProcessor;
     }
 
     @Override
@@ -167,6 +170,7 @@ public class TiamatExportStopPlacesBuilder extends AbstractChouetteRouteBuilder 
 
         from("direct:processTiamatExportEnd")
             .process(getTiamatFileProcessor)
+            .process(exportDiffProcessor)
             .wireTap("direct:setLugCompleted")
             .process(exportToConsumersProcessor)
             .to("direct:updateExportToConsumerStatus")
