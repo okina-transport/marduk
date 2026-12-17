@@ -50,13 +50,16 @@ public class ChouetteExportNeptuneRouteBuilder extends AbstractChouetteRouteBuil
     private final UpdateExportTemplateProcessor updateExportTemplateProcessor;
     private final CreateMail createMail;
     private final UserActionsLoggingService userActionsLoggingService;
+    private final ExportTemplateStatusUpdater exportTemplateStatusUpdater;
 
-    public ChouetteExportNeptuneRouteBuilder(  @Value("${chouette.url}")String chouetteUrl, ExportToConsumersProcessor exportToConsumersProcessor, UpdateExportTemplateProcessor updateExportTemplateProcessor, CreateMail createMail, UserActionsLoggingService userActionsLoggingService) {
+    public ChouetteExportNeptuneRouteBuilder(  @Value("${chouette.url}")String chouetteUrl, ExportToConsumersProcessor exportToConsumersProcessor, UpdateExportTemplateProcessor updateExportTemplateProcessor, CreateMail createMail, UserActionsLoggingService userActionsLoggingService,
+                                             ExportTemplateStatusUpdater exportTemplateStatusUpdater) {
         this.chouetteUrl = chouetteUrl;
         this.exportToConsumersProcessor = exportToConsumersProcessor;
         this.updateExportTemplateProcessor = updateExportTemplateProcessor;
         this.createMail = createMail;
         this.userActionsLoggingService = userActionsLoggingService;
+        this.exportTemplateStatusUpdater = exportTemplateStatusUpdater;
     }
 
     @Override
@@ -165,6 +168,9 @@ public class ChouetteExportNeptuneRouteBuilder extends AbstractChouetteRouteBuil
                         })
                 .end()
                 .to(ROUTE_UPDATE_STATUS)
+                .filter(simple("${header.action_report_result} != 'OK'"))
+                    .process(exportTemplateStatusUpdater::markFailed)
+                .end()
                 .routeId("chouette-process-export-neptune-status");
 
     }

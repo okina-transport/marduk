@@ -35,7 +35,6 @@ import org.apache.camel.component.http.HttpMethods;
 import org.apache.camel.model.dataformat.JsonLibrary;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.client.utils.URIBuilder;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -49,7 +48,7 @@ import java.util.stream.Collectors;
 
 import static no.rutebanken.marduk.Constants.*;
 import static no.rutebanken.marduk.routes.chouette.json.Status.*;
-import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_UPDATE_STATUS;
+import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.*;
 import static org.apache.camel.support.builder.PredicateBuilder.*;
 
 @Component
@@ -60,6 +59,12 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
     private static final String POLL_SCHEDULED_AT = "pollScheduledAt";
     private static final String POLL_ACTUAL_DELAY = "pollActualDelay";
     private static final String POLL_SEND_DURATION = "pollSendDuration";
+    /** Set while Chouette is called to get the job status: an error at that step is retried instead of failing the job. */
+    private static final String POLLING_JOB_STATUS = "pollingJobStatus";
+    private static final String UNEXPECTED_ERROR_EVENT_BUILT = "unexpectedErrorEventBuilt";
+    /** State (FAILED, TIMEOUT...) of the job event sent by {@code ROUTE_NOTIFY_JOB_FAILED}. */
+    private static final String JOB_FAILED_STATE = "jobFailedState";
+    private static final int MAX_EVENT_DESCRIPTION_LENGTH = 255;
 
     @Value("${chouette.max.retries:3000}")
     private int maxRetries;
@@ -75,20 +80,32 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
 
     private int maxConsumers = 5;
 
-    @Autowired
-    ExportToConsumersProcessor exportToConsumersProcessor;
+    private final ExportToConsumersProcessor exportToConsumersProcessor;
 
-    @Autowired
-    UpdateExportTemplateProcessor updateExportTemplateProcessor;
+    private final UpdateExportTemplateProcessor updateExportTemplateProcessor;
 
-    @Autowired
-    CreateMail createMail;
+    private final CreateMail createMail;
 
-    @Autowired
-    PollJobStatusRoute pollJobStatusRoute;
+    private final PollJobStatusRoute pollJobStatusRoute;
 
-    @Autowired
-    TokenService tokenService;
+    private final TokenService tokenService;
+
+    private final ExportTemplateStatusUpdater exportTemplateStatusUpdater;
+
+    public ChouettePollJobStatusRoute(
+            ExportToConsumersProcessor exportToConsumersProcessor,
+            UpdateExportTemplateProcessor updateExportTemplateProcessor,
+            CreateMail createMail,
+            PollJobStatusRoute pollJobStatusRoute,
+            TokenService tokenService,
+            ExportTemplateStatusUpdater exportTemplateStatusUpdater) {
+        this.exportToConsumersProcessor = exportToConsumersProcessor;
+        this.updateExportTemplateProcessor = updateExportTemplateProcessor;
+        this.createMail = createMail;
+        this.pollJobStatusRoute = pollJobStatusRoute;
+        this.tokenService = tokenService;
+        this.exportTemplateStatusUpdater = exportTemplateStatusUpdater;
+    }
 
     /**
      * This routebuilder polls a job until it is terminated. It expects a few headers set on the message it receives:
@@ -214,8 +231,43 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                     e.setProperty(POLL_ACTUAL_DELAY, scheduledAt == null ? "n/a (first poll)" : (System.currentTimeMillis() - scheduledAt) + " ms");
                 })
                 .log(LoggingLevel.DEBUG, LOG_NAME, correlation() + "Poll message received for job ${header." + JOB_ID + "} (loop ${header.loopCounter}) on thread ${threadName}: delay since scheduling = ${exchangeProperty." + POLL_ACTUAL_DELAY + "} (configured delay " + retryDelay + " ms)")
-                .to("direct:checkJobStatus")
+                // doTry (and not onException) so that errors thrown in any sub-route (job reports, routing destination...) are caught here:
+                // without it the job never gets a final status event and stays "in progress" forever.
+                .doTry()
+                    .to("direct:checkJobStatus")
+                .doCatch(Exception.class)
+                    .to(ROUTE_CHOUETTE_POLL_UNEXPECTED_ERROR)
+                .end()
                 .routeId("chouette-validate-job-status-parameters");
+
+        from(ROUTE_CHOUETTE_POLL_UNEXPECTED_ERROR)
+                .choice()
+                    .when(and(exchangeProperty(POLLING_JOB_STATUS).isEqualTo(true), simple("${header.loopCounter} <= " + maxRetries)))
+                        // Chouette could not be reached to get the job status: the job may still be running, try again later
+                        .log(LoggingLevel.WARN, correlation() + "Unable to get status of job ${header." + JOB_ID + "} (loop ${header.loopCounter}), retrying later: ${exception.message}")
+                        .removeProperty(POLLING_JOB_STATUS)
+                        .to("direct:rescheduleJob")
+                    .endChoice()
+                    .otherwise()
+                        .log(LoggingLevel.ERROR, correlation() + "Unexpected error while processing job ${header." + JOB_ID + "} (${header." + JOB_STATUS_JOB_TYPE + "}), marking it as failed: ${exception.stacktrace}")
+                        .to(ROUTE_NOTIFY_UNEXPECTED_JOB_ERROR)
+                    .endChoice()
+                .end()
+                .routeId(ROUTE_ID_CHOUETTE_POLL_UNEXPECTED_ERROR);
+
+        from(ROUTE_NOTIFY_UNEXPECTED_JOB_ERROR)
+                .process(this::buildUnexpectedErrorJobEvent)
+                .filter(exchangeProperty(UNEXPECTED_ERROR_EVENT_BUILT).isEqualTo(true))
+                    .to(ROUTE_UPDATE_STATUS)
+                .end()
+                .process(exportTemplateStatusUpdater::markFailed)
+                .routeId(ROUTE_ID_NOTIFY_UNEXPECTED_JOB_ERROR);
+
+        from(ROUTE_NOTIFY_JOB_FAILED)
+                .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(e.getProperty(JOB_FAILED_STATE, State.class)).build())
+                .to(ROUTE_UPDATE_STATUS)
+                .process(exportTemplateStatusUpdater::markFailed)
+                .routeId(ROUTE_ID_NOTIFY_JOB_FAILED);
 
         from("direct:checkJobStatus")
                 .process(e -> {
@@ -226,6 +278,7 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .removeHeaders("Camel*")
                 .setBody(constant(""))
                 .setHeader(Exchange.HTTP_METHOD, constant(HttpMethods.GET))
+                .setProperty(POLLING_JOB_STATUS, constant(true))
                 .process(e -> {
                     URL url = new URL(e.getProperty("url").toString().replace("http4", "http"));
                     HttpURLConnection con = (HttpURLConnection) url.openConnection();
@@ -233,6 +286,7 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                     String response = getResponseAsString(con);
                     e.getIn().setBody(response);
                 })
+                .removeProperty(POLLING_JOB_STATUS)
                 .choice()
                     .when(simple("${header.TIAMAT_STOP_PLACES_EXPORT} != null || ${header.TIAMAT_POINTS_OF_INTEREST_EXPORT} != null || ${header.TIAMAT_PARKINGS_EXPORT} != null"))
                         .process(e -> {
@@ -372,29 +426,17 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .routeId("send-to-LUG");
 
         from("direct:jobStatusDone")
-                .log(LoggingLevel.DEBUG, correlation() + "Exited retry loop with status ${header.current_status}")
+                .log(LoggingLevel.DEBUG, correlation() + "Exited retry loop with status ${exchangeProperty.current_status}")
                 .to("log:" + getClass().getName() + "?level=DEBUG&showAll=true&multiline=true")
+                // Only timed-out jobs are handled here. ABORTED and CANCELED jobs go on to the action report and the routing destination,
+                // which handle the failure (events, mails, import configuration...) for each job type.
                 .choice()
-                    .when(simple("${header.current_status} == '" + SCHEDULED + "' || ${header.current_status} == '" + STARTED + "' || ${header.current_status} == '" + RESCHEDULED + "'"))
-                        .log(LoggingLevel.WARN, correlation() + "Job timed out with state ${header.current_status}. Config should probably be tweaked. Stopping route.")
-                        .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(State.TIMEOUT).build())
-                        .to(ROUTE_UPDATE_STATUS)
+                    .when(and(simple("${header.loopCounter} > " + maxRetries), simple("${exchangeProperty.current_status} == '" + SCHEDULED + "' || ${exchangeProperty.current_status} == '" + STARTED + "' || ${exchangeProperty.current_status} == '" + RESCHEDULED + "'")))
+                        .log(LoggingLevel.WARN, correlation() + "Job timed out with state ${exchangeProperty.current_status}. Config should probably be tweaked. Stopping route.")
+                        .setProperty(JOB_FAILED_STATE, constant(State.TIMEOUT))
+                        .to(ROUTE_NOTIFY_JOB_FAILED)
                         .stop()
-                    .when(simple("${header.current_status} == '" + ABORTED + "'"))
-                        .log(LoggingLevel.WARN, correlation() + "Job ended in state FAILED. Stopping route.")
-                        .process(e -> {
-                            JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(State.FAILED).build();
-                            if (e.getIn().getHeader(WORKLOW, String.class) != null) {
-                                createMail.createMail(e, null, null, false);
-                            }
-                        })
-                        .to(ROUTE_UPDATE_STATUS)
-                        .stop()
-                    .when(simple("${header.current_status} == '" + CANCELED + "'"))
-                        .log(LoggingLevel.WARN, correlation() + "Job ended in state CANCELLED. Stopping route.")
-                        .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(State.CANCELLED).build())
-                        .to(ROUTE_UPDATE_STATUS)
-                        .stop()
+                    .endChoice()
                 .end()
                 .process(e -> {
                     JobResponseWithLinks response = e.getIn().getBody(JobResponseWithLinks.class);
@@ -418,10 +460,8 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .unmarshal().json(JsonLibrary.Jackson, ActionReportWrapper.class).process(e -> { /** Dummy line to make doCatch available */})
                 .doCatch(JsonMappingException.class)
                 .log(LoggingLevel.WARN, correlation() + "Received invalid (empty?) action report for terminated job. Giving up.")
-                .process(e ->{
-                    JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(State.FAILED).build();
-                } )
-                .to(ROUTE_UPDATE_STATUS)
+                .setProperty(JOB_FAILED_STATE, constant(State.FAILED))
+                .to(ROUTE_NOTIFY_JOB_FAILED)
                 .stop()
                 .end()
                 .choice()
@@ -429,8 +469,8 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                         .choice()
                             .when(simple("${header.loopCounter} > " + maxRetries))
                                 .log(LoggingLevel.WARN, correlation() + "Received non-finalised action report for terminated job. Giving up.")
-                                .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(State.FAILED).build())
-                                .to(ROUTE_UPDATE_STATUS)
+                                .setProperty(JOB_FAILED_STATE, constant(State.FAILED))
+                                .to(ROUTE_NOTIFY_JOB_FAILED)
                             .otherwise()
                                 .log(LoggingLevel.INFO, correlation() + "Received non-finalised action report for terminated job. Waiting before retry ")
                                 // Update status
@@ -468,6 +508,31 @@ public class ChouettePollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .routeId("chouette-process-validation-report");
 
 
+    }
+
+    /**
+     * Builds the FAILED job event sent when a job could not be followed up because of an unexpected exception.
+     * The action is taken from the export action header if present (GTFS exports), otherwise from the polled job type.
+     * Never throws, as it is called while handling an error.
+     */
+    private void buildUnexpectedErrorJobEvent(Exchange e) {
+        String action = StringUtils.firstNonBlank(e.getIn().getHeader(EXPORT_ACTION, String.class), e.getIn().getHeader(JOB_STATUS_JOB_TYPE, String.class));
+        if (action == null) {
+            log.error("Unable to send FAILED job event for correlation id {}: no job action header", e.getIn().getHeader(CORRELATION_ID));
+            return;
+        }
+        try {
+            Exception cause = e.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
+            String description = "Erreur inattendue : " + (cause != null ? cause.getMessage() : "inconnue");
+            JobEvent.providerJobBuilder(e)
+                    .timetableAction(TimetableAction.valueOf(action))
+                    .state(State.FAILED)
+                    .description(StringUtils.abbreviate(description, MAX_EVENT_DESCRIPTION_LENGTH))
+                    .build();
+            e.setProperty(UNEXPECTED_ERROR_EVENT_BUILT, true);
+        } catch (Exception ex) {
+            log.error("Unable to build FAILED job event for correlation id {} and action {}", e.getIn().getHeader(CORRELATION_ID), action, ex);
+        }
     }
 
     public static String getResponseAsString(HttpURLConnection con) throws Exception {

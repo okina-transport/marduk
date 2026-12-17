@@ -49,10 +49,12 @@ public class ChouetteExportNetexRouteBuilder extends AbstractChouetteRouteBuilde
     private final CreateMail createMail;
     private final String lugUrl;
     private final UserActionsLoggingService userActionsLoggingService;
+    private final ExportTemplateStatusUpdater exportTemplateStatusUpdater;
 
     public ChouetteExportNetexRouteBuilder(@Value("${chouette.url}") String chouetteUrl, @Value("${chouette.netex.export.stops:false}") boolean exportStops, @Value("${google.publish.public:false}") boolean publicPublication,
                                            ExportToConsumersProcessor exportToConsumersProcessor, UpdateExportTemplateProcessor updateExportTemplateProcessor, CreateMail createMail,
-                                           @Value("${lug.url}")String lugUrl, UserActionsLoggingService userActionsLoggingService) {
+                                           @Value("${lug.url}")String lugUrl, UserActionsLoggingService userActionsLoggingService,
+                                           ExportTemplateStatusUpdater exportTemplateStatusUpdater) {
         this.chouetteUrl = chouetteUrl;
         this.exportStops = exportStops;
         this.publicPublication = publicPublication;
@@ -61,6 +63,7 @@ public class ChouetteExportNetexRouteBuilder extends AbstractChouetteRouteBuilde
         this.createMail = createMail;
         this.lugUrl = lugUrl;
         this.userActionsLoggingService = userActionsLoggingService;
+        this.exportTemplateStatusUpdater = exportTemplateStatusUpdater;
     }
 
     @Override
@@ -152,6 +155,7 @@ public class ChouetteExportNetexRouteBuilder extends AbstractChouetteRouteBuilde
                     }
                 })
                 .to(ROUTE_UPDATE_STATUS)
+                .process(exportTemplateStatusUpdater::markFailed)
                 .routeId("chouette-process-export-netex-undefined-status");
 
 
@@ -165,6 +169,7 @@ public class ChouetteExportNetexRouteBuilder extends AbstractChouetteRouteBuilde
                     }
                 })
                 .to(ROUTE_UPDATE_STATUS)
+                .process(exportTemplateStatusUpdater::markFailed)
                 .routeId("chouette-process-export-netex-nok-status");
 
         from("direct:processNetexExportResultCompletedSuccessFully")
