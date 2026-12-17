@@ -235,6 +235,15 @@ public class RouteDeclarationConstants {
     public static final String ROUTE_ID_PROCESS_EXPORT_RESULT = "processExportResult";
     public static final String ROUTE_PROCESS_EXPORT_RESULT = DIRECT_ROUTE_PREFIX + ROUTE_ID_PROCESS_EXPORT_RESULT;
 
+    public static final String ROUTE_ID_NOTIFY_UNEXPECTED_JOB_ERROR = "notifyUnexpectedJobError";
+    public static final String ROUTE_NOTIFY_UNEXPECTED_JOB_ERROR = DIRECT_ROUTE_PREFIX + ROUTE_ID_NOTIFY_UNEXPECTED_JOB_ERROR;
+
+    public static final String ROUTE_ID_NOTIFY_JOB_FAILED = "notifyJobFailed";
+    public static final String ROUTE_NOTIFY_JOB_FAILED = DIRECT_ROUTE_PREFIX + ROUTE_ID_NOTIFY_JOB_FAILED;
+
+    public static final String ROUTE_ID_CHOUETTE_POLL_UNEXPECTED_ERROR = "chouettePollUnexpectedError";
+    public static final String ROUTE_CHOUETTE_POLL_UNEXPECTED_ERROR = DIRECT_ROUTE_PREFIX + ROUTE_ID_CHOUETTE_POLL_UNEXPECTED_ERROR;
+
     public static final String ROUTE_ID_ANALYS_RUNNING = "analysisRunning";
     public static final String ROUTE_ANALYS_RUNNING = DIRECT_ROUTE_PREFIX + ROUTE_ID_ANALYS_RUNNING;
 

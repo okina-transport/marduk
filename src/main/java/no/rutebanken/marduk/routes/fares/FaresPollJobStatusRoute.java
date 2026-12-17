@@ -288,24 +288,18 @@ public class FaresPollJobStatusRoute extends AbstractChouetteRouteBuilder {
                 .routeId("fares-reschedule-job");
 
         from("direct:faresJobStatusDone")
-                .log(LoggingLevel.DEBUG, correlation() + "Exited retry loop with status ${header.current_status}")
+                .log(LoggingLevel.DEBUG, correlation() + "Exited retry loop with status ${exchangeProperty.current_status}")
                 .to("log:" + getClass().getName() + "?level=DEBUG&showAll=true&multiline=true")
                 .to("direct:faresHandleGlobalNetexExportCase")
+                // Only timed-out jobs are handled here. ABORTED, CANCELED and FAILED jobs go on to the action report and the routing
+                // destination, which handle the failure for each job type.
                 .choice()
-                    .when(simple("${header.current_status} == '" + SCHEDULED + "' || ${header.current_status} == '" + STARTED + "' || ${header.current_status} == '" + PROCESSING + "' || ${header.current_status} == '" + RESCHEDULED + "'"))
-                        .log(LoggingLevel.WARN, correlation() + "Job timed out with state ${header.current_status}. Config should probably be tweaked. Stopping route.")
+                    .when(PredicateBuilder.and(simple("${header.loopCounter} > " + maxRetries), simple("${exchangeProperty.current_status} == '" + SCHEDULED + "' || ${exchangeProperty.current_status} == '" + STARTED + "' || ${exchangeProperty.current_status} == '" + PROCESSING + "' || ${exchangeProperty.current_status} == '" + RESCHEDULED + "'")))
+                        .log(LoggingLevel.WARN, correlation() + "Job timed out with state ${exchangeProperty.current_status}. Config should probably be tweaked. Stopping route.")
                         .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(State.TIMEOUT).build())
                         .to(ROUTE_UPDATE_STATUS)
                         .stop()
-                    .when(simple("${header.current_status} == '" + ABORTED + "'"))
-                        .log(LoggingLevel.WARN, correlation() + "Job ended in state FAILED. Stopping route.")
-                        .to(ROUTE_UPDATE_STATUS)
-                        .stop()
-                    .when(simple("${header.current_status} == '" + CANCELED + "' || ${header.current_status} == '" + FAILED + "'"))
-                        .log(LoggingLevel.WARN, correlation() + "Job ended in state CANCELLED. Stopping route.")
-                        .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.valueOf((String) e.getIn().getHeader(JOB_STATUS_JOB_TYPE))).state(State.CANCELLED).build())
-                        .to(ROUTE_UPDATE_STATUS)
-                        .stop()
+                    .endChoice()
                 .end()
                 // Fetch and parse action report
                 .process(e -> {
