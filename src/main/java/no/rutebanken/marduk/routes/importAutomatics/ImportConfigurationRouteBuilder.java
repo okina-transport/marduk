@@ -473,9 +473,9 @@ public class ImportConfigurationRouteBuilder extends AbstractChouetteRouteBuilde
         HttpURLConnection importFileUrlConnection;
         int responseCode;
         try {
-            importFileUrlConnection = (HttpURLConnection) importFileUrl.openConnection();
-            importFileUrlConnection.connect();
+            importFileUrlConnection = openConnectionFollowingRedirects(importFileUrl);
             responseCode = importFileUrlConnection.getResponseCode();
+            importFileUrl = importFileUrlConnection.getURL();
         } catch (IOException e) {
             log.error("{} Error opening connection to {}", correlation(), importFileUrl);
             throw new AutomaticImportException(ERROR_URL_CONNEXION_FAIL, e);
@@ -513,6 +513,43 @@ public class ImportConfigurationRouteBuilder extends AbstractChouetteRouteBuilde
             log.error("{} Error downloading import file from {}", correlation(), importFileUrl);
             throw new AutomaticImportException(ERROR_RETRIEVING_IMPORT_FILE, e);
         }
+    }
+
+    private static final int MAX_URL_REDIRECTS = 5;
+
+    HttpURLConnection openConnectionFollowingRedirects(URL url) throws IOException {
+        URL currentUrl = url;
+        for (int redirects = 0; ; redirects++) {
+            HttpURLConnection connection = (HttpURLConnection) currentUrl.openConnection();
+            connection.setInstanceFollowRedirects(true);
+            connection.connect();
+            int responseCode = connection.getResponseCode();
+            if (!isRedirect(responseCode)) {
+                return connection;
+            }
+            String location = connection.getHeaderField("Location");
+            connection.disconnect();
+            if (StringUtils.isEmpty(location)) {
+                throw new IOException("Redirect (" + responseCode + ") without Location header from " + currentUrl);
+            }
+            if (redirects >= MAX_URL_REDIRECTS) {
+                throw new IOException("Too many redirects from " + url);
+            }
+            URL nextUrl = new URL(currentUrl, location);
+            if (!"http".equalsIgnoreCase(nextUrl.getProtocol()) && !"https".equalsIgnoreCase(nextUrl.getProtocol())) {
+                throw new IOException("Unsupported redirect protocol to " + nextUrl);
+            }
+            log.info("{} Following redirect ({}) from {} to {}", correlation(), responseCode, currentUrl, nextUrl);
+            currentUrl = nextUrl;
+        }
+    }
+
+    private static boolean isRedirect(int responseCode) {
+        return responseCode == HttpURLConnection.HTTP_MOVED_PERM
+                || responseCode == HttpURLConnection.HTTP_MOVED_TEMP
+                || responseCode == HttpURLConnection.HTTP_SEE_OTHER
+                || responseCode == 307
+                || responseCode == 308;
     }
 
     private void logForcedImport(boolean forceImport) {
