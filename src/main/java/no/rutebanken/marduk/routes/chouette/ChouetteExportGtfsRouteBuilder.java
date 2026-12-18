@@ -23,13 +23,13 @@ import no.rutebanken.marduk.routes.chouette.json.AgencyParameters;
 import no.rutebanken.marduk.routes.chouette.json.IdParameters;
 import no.rutebanken.marduk.routes.chouette.json.Parameters;
 import no.rutebanken.marduk.routes.file.ZipFileUtils;
-import no.rutebanken.marduk.utils.FileUtils;
 import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.routes.status.JobEvent.State;
 import no.rutebanken.marduk.routes.status.JobEvent.TimetableAction;
 import no.rutebanken.marduk.services.UserActionsLoggingService;
 import no.rutebanken.marduk.services.processors.MergeOfferAndFaresInGTFSProcessor;
 import no.rutebanken.marduk.services.processors.MergeOfferAndFlexInGTFSProcessor;
+import no.rutebanken.marduk.utils.FileUtils;
 import org.apache.camel.Exchange;
 import org.apache.camel.LoggingLevel;
 import org.apache.camel.component.http.HttpMethods;
@@ -50,8 +50,7 @@ import java.util.stream.Collectors;
 import static java.util.stream.Collectors.toList;
 import static no.rutebanken.marduk.Constants.*;
 import static no.rutebanken.marduk.utils.Utils.getLastPathElementOfUrl;
-import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_PROCESS_EXPORT_RESULT;
-import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_UPDATE_STATUS;
+import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.*;
 import static no.rutebanken.marduk.utils.constants.RouteParamsConstants.Headers.ALL_CAMEL_HEADERS;
 import static no.rutebanken.marduk.utils.constants.RouteParamsConstants.Headers.LOCATION;
 
@@ -70,9 +69,13 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
     private final MergeOfferAndFaresInGTFSProcessor mergeOfferAndFaresInGTFSProcessor;
     private final MergeOfferAndFlexInGTFSProcessor mergeOfferAndFlexInGTFSProcessor;
     private final UserActionsLoggingService userActionsLoggingService;
+    private final ExportTemplateStatusUpdater exportTemplateStatusUpdater;
+    private final String logUrl = "log:" + getClass().getName() + "?level=DEBUG&showAll=true&multiline=true";
+
 
     public ChouetteExportGtfsRouteBuilder(@Value("${chouette.url}") String chouetteUrl, @Value("${google.publish.public:false}") boolean publicPublication, ExportToConsumersProcessor exportToConsumersProcessor,
-                                          UpdateExportTemplateProcessor updateExportTemplateProcessor, CreateMail createMail, MergeOfferAndFaresInGTFSProcessor mergeOfferAndFaresInGTFSProcessor, MergeOfferAndFlexInGTFSProcessor mergeOfferAndFlexInGTFSProcessor, UserActionsLoggingService userActionsLoggingService) {
+                                          UpdateExportTemplateProcessor updateExportTemplateProcessor, CreateMail createMail, MergeOfferAndFaresInGTFSProcessor mergeOfferAndFaresInGTFSProcessor, MergeOfferAndFlexInGTFSProcessor mergeOfferAndFlexInGTFSProcessor, UserActionsLoggingService userActionsLoggingService,
+                                          ExportTemplateStatusUpdater exportTemplateStatusUpdater) {
         this.chouetteUrl = chouetteUrl;
         this.publicPublication = publicPublication;
         this.exportToConsumersProcessor = exportToConsumersProcessor;
@@ -81,6 +84,7 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
         this.mergeOfferAndFaresInGTFSProcessor = mergeOfferAndFaresInGTFSProcessor;
         this.mergeOfferAndFlexInGTFSProcessor = mergeOfferAndFlexInGTFSProcessor;
         this.userActionsLoggingService = userActionsLoggingService;
+        this.exportTemplateStatusUpdater = exportTemplateStatusUpdater;
     }
 
     @Override
@@ -90,42 +94,49 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
         from("jms:queue:ChouetteExportGtfsQueue?transacted=true").streamCache(Boolean.TRUE)
                 .transacted()
                 .log(LoggingLevel.INFO, getClass().getName(), "Starting Chouette GTFS export for provider with id ${header." + PROVIDER_ID + "}")
-                .process(e -> {
-                    // Force new correlation ID : each export must have its own correlation ID to me displayed correctly in export screen
-                    e.getIn().setHeader(CORRELATION_ID,  UUID.randomUUID().toString());
-                    e.getIn().removeHeader(JOB_ID);
-                    String exportName = "gtfs";
-                    if(!e.getIn().getHeader(GTFS_EXPORT_GLOBAL, Boolean.class)){
-                        exportName = org.springframework.util.StringUtils.hasText(e.getIn().getHeader(EXPORTED_FILENAME, String.class)) ?
-                                (String) e.getIn().getHeader(EXPORTED_FILENAME) :
-                                FileUtils.toSafeFileName(e.getIn().getHeader(EXPORT_NAME, String.class));
-                    }
-                    e.getIn().setHeader(FILE_NAME, exportName);
-                    e.getIn().setHeader(FILE_TYPE, "gtfs");
-                    log.info("Lancement export GTFS - Fichier : " + exportName + " - Espace de données : " + getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)).chouetteInfo.referential);
-                })
-                .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.EXPORT).state(State.PENDING).build())
-                .to(ROUTE_UPDATE_STATUS)
-                .process(e -> e.getIn().setHeader(CHOUETTE_REFERENTIAL, getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)).chouetteInfo.referential))
-                .process(e -> e.getIn().setHeader(OKINA_REFERENTIAL, getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)).chouetteInfo.referential))
-                .process(e -> setJsonPartHeaderFromExchange(e)) //Reading exchange to create a json with all parameters
-                .bean(userActionsLoggingService, "recordUserAction")
-                .log(LoggingLevel.INFO, correlation() + "Creating multipart request")
-                .to("log:" + getClass().getName() + "?level=DEBUG&showAll=true&multiline=true")
-                .process(this::toGenericChouetteMultipart)
-                .to("log:" + getClass().getName() + "?level=DEBUG&showAll=true&multiline=true")
-                .setHeader(Exchange.CONTENT_TYPE, simple("multipart/form-data"))
-                .to("log:" + getClass().getName() + "?level=DEBUG&showAll=true&multiline=true")
-                .toD(chouetteUrl + "/chouette_iev/referentials/${header." + CHOUETTE_REFERENTIAL + "}/exporter/gtfs")
-                .to("log:" + getClass().getName() + "?level=DEBUG&showAll=true&multiline=true")
-                .process(e -> {
-                    e.getIn().setHeader(JOB_STATUS_URL, e.getIn().getHeader(LOCATION).toString());
-                    e.getIn().setHeader(JOB_ID, getLastPathElementOfUrl(e.getIn().getHeader(LOCATION, String.class)));
-                })
-                .setHeader(JOB_STATUS_ROUTING_DESTINATION, constant(ROUTE_PROCESS_EXPORT_RESULT))
-                .setHeader(JOB_STATUS_JOB_TYPE, constant(TimetableAction.EXPORT.name()))
-                .removeHeader("loopCounter")
-                .to("jms:queue:ChouettePollStatusQueue")
+                .doTry()
+                    .process(e -> {
+                        // Force new correlation ID : each export must have its own correlation ID to me displayed correctly in export screen
+                        e.getIn().setHeader(CORRELATION_ID,  UUID.randomUUID().toString());
+                        e.getIn().removeHeader(JOB_ID);
+                        String exportName = "gtfs";
+                        if(!e.getIn().getHeader(GTFS_EXPORT_GLOBAL, Boolean.class)){
+                            exportName = org.springframework.util.StringUtils.hasText(e.getIn().getHeader(EXPORTED_FILENAME, String.class)) ?
+                                    (String) e.getIn().getHeader(EXPORTED_FILENAME) :
+                                    FileUtils.toSafeFileName(e.getIn().getHeader(EXPORT_NAME, String.class));
+                        }
+                        e.getIn().setHeader(FILE_NAME, exportName);
+                        e.getIn().setHeader(FILE_TYPE, "gtfs");
+                        log.info("Lancement export GTFS - Fichier : {} - Espace de données : {}",exportName,getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)).chouetteInfo.referential);
+                    })
+                    .process(e -> JobEvent.providerJobBuilder(e).timetableAction(TimetableAction.EXPORT).state(State.PENDING).build())
+                    .to(ROUTE_UPDATE_STATUS)
+                    .process(e -> e.getIn().setHeader(CHOUETTE_REFERENTIAL, getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)).chouetteInfo.referential))
+                    .process(e -> e.getIn().setHeader(OKINA_REFERENTIAL, getProviderRepository().getProvider(e.getIn().getHeader(PROVIDER_ID, Long.class)).chouetteInfo.referential))
+                    .process(this::setJsonPartHeaderFromExchange) //Reading exchange to create a json with all parameters
+                    .bean(userActionsLoggingService, "recordUserAction")
+                    .log(LoggingLevel.INFO, correlation() + "Creating multipart request")
+                    .to(logUrl)
+                    .process(this::toGenericChouetteMultipart)
+                    .to(logUrl)
+                    .setHeader(Exchange.CONTENT_TYPE, simple("multipart/form-data"))
+                    .to(logUrl)
+                    .toD(chouetteUrl + "/chouette_iev/referentials/${header." + CHOUETTE_REFERENTIAL + "}/exporter/gtfs")
+                    .to(logUrl)
+                    .process(e -> {
+                        e.getIn().setHeader(JOB_STATUS_URL, e.getIn().getHeader(LOCATION).toString());
+                        e.getIn().setHeader(JOB_ID, getLastPathElementOfUrl(e.getIn().getHeader(LOCATION, String.class)));
+                    })
+                    .setHeader(JOB_STATUS_ROUTING_DESTINATION, constant(ROUTE_PROCESS_EXPORT_RESULT))
+                    .setHeader(JOB_STATUS_JOB_TYPE, constant(TimetableAction.EXPORT.name()))
+                    .removeHeader("loopCounter")
+                    .to("jms:queue:ChouettePollStatusQueue")
+                .endDoTry()
+                .doCatch(Exception.class)
+                    .log(LoggingLevel.ERROR, correlation() + "Unexpected error while launching GTFS export, marking it as failed: ${exception.stacktrace}")
+                    .setHeader(JOB_STATUS_JOB_TYPE, constant(TimetableAction.EXPORT.name()))
+                    .to(ROUTE_NOTIFY_UNEXPECTED_JOB_ERROR)
+                .end()
                 .routeId("chouette-send-export-job");
 
 
@@ -154,26 +165,17 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
 
         from("direct:handleGtfsExportERROR")
                 .choice()
-                .when(simple("${header.action_report_result} == 'NOK'"))
-                    .log(LoggingLevel.WARN, correlation() + "Export failed")
-                    .process(e -> {
-                        TimetableAction action = TimetableAction.valueOf(e.getIn().getHeader(EXPORT_ACTION, String.class));
-                        JobEvent.providerJobBuilder(e).timetableAction(action).state(State.FAILED).build();
-                        if (e.getIn().getHeader(WORKLOW, String.class) != null) {
-                            createMail.createMail(e, "GTFS", TimetableAction.EXPORT, false);
-                        }
-                    })
-                .otherwise()
-                    .log(LoggingLevel.ERROR, correlation() + "Something went wrong on export")
-                    .process(e -> {
-                        TimetableAction action = TimetableAction.valueOf(e.getIn().getHeader(EXPORT_ACTION, String.class));
-                        JobEvent.providerJobBuilder(e).timetableAction(action).state(State.FAILED).build();
-                        if (e.getIn().getHeader(WORKLOW, String.class) != null) {
-                            createMail.createMail(e, "GTFS", TimetableAction.EXPORT, false);
-                        }
-                    })
-                .endChoice()
+                    .when(simple("${header.action_report_result} == 'NOK'"))
+                        .log(LoggingLevel.WARN, correlation() + "Export failed")
+                        .process(this::notifyTimetableOnException)
+                    .endChoice()
+                    .otherwise()
+                        .log(LoggingLevel.ERROR, correlation() + "Something went wrong on export")
+                        .process(this::notifyTimetableOnException)
+                    .endChoice()
+                .end()
                 .to(ROUTE_UPDATE_STATUS)
+                .process(exportTemplateStatusUpdater::markFailed)
                 .routeId("handle-gtfs-export-error");
 
         from("direct:handleGtfsExportOK")
@@ -204,31 +206,43 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
                 .routeId("handle-gtfs-export-ok");
 
         from("jms:queue:exportGtfsFaresCompleted")
-                .choice()
-                .when(header(FARES_EXPORT_STATUS).isEqualTo("OK"))
-                    .log(LoggingLevel.INFO,"GTFS fares export completed successfully")
-                    .process(mergeOfferAndFaresInGTFSProcessor)
-                    .to("direct:gtfsExportPostFaresProcess")
-                .otherwise()
-                    .log(LoggingLevel.ERROR,"Error on GTFS fares export")
-                    .to("direct:handleGtfsExportERROR")
-                .endChoice()
+                .doTry()
+                    .choice()
+                        .when(header(FARES_EXPORT_STATUS).isEqualTo("OK"))
+                            .log(LoggingLevel.INFO,"GTFS fares export completed successfully")
+                            .process(mergeOfferAndFaresInGTFSProcessor)
+                            .to("direct:gtfsExportPostFaresProcess")
+                        .endChoice()
+                        .otherwise()
+                            .log(LoggingLevel.ERROR,"Error on GTFS fares export")
+                            .to("direct:handleGtfsExportERROR")
+                        .endChoice()
+                    .end()
+                .endDoTry()
+                .doCatch(Exception.class)
+                    .log(LoggingLevel.ERROR, correlation() + "Unexpected error after GTFS fares export, marking export as failed: ${exception.stacktrace}")
+                    .to(ROUTE_NOTIFY_UNEXPECTED_JOB_ERROR)
                 .end()
                 .routeId("export-gtfs-fares-completed");
 
         from("jms:queue:exportGtfsFlexUttuCompleted")
-                .choice()
-                .when(header(FLEX_EXPORT_STATUS).isEqualTo("OK"))
-                    .log(LoggingLevel.INFO,"GTFS flex export completed successfully")
-                    .process(mergeOfferAndFlexInGTFSProcessor)
-                    .to("direct:terminateGtfsExport")
-                .otherwise()
-                    .log(LoggingLevel.ERROR,"Error on GTFS flex export")
-                    .to("direct:handleGtfsExportERROR")
-                .endChoice()
+                .doTry()
+                    .choice()
+                        .when(header(FLEX_EXPORT_STATUS).isEqualTo("OK"))
+                            .log(LoggingLevel.INFO,"GTFS flex export completed successfully")
+                            .process(mergeOfferAndFlexInGTFSProcessor)
+                            .to("direct:terminateGtfsExport")
+                        .endChoice()
+                        .otherwise()
+                            .log(LoggingLevel.ERROR,"Error on GTFS flex export")
+                            .to("direct:handleGtfsExportERROR")
+                        .endChoice()
+                    .end()
+                .endDoTry()
+                .doCatch(Exception.class)
+                    .log(LoggingLevel.ERROR, correlation() + "Unexpected error after GTFS flex export, marking export as failed: ${exception.stacktrace}")
+                    .to(ROUTE_NOTIFY_UNEXPECTED_JOB_ERROR)
                 .end()
-
-
                 .routeId("export-gtfs-flex-completed");
 
 
@@ -392,6 +406,14 @@ public class ChouetteExportGtfsRouteBuilder extends AbstractChouetteRouteBuilder
         }
 
         e.getIn().setHeader(JSON_PART, gtfsParams);
+    }
+
+    private void notifyTimetableOnException(Exchange e) {
+        TimetableAction action = TimetableAction.valueOf(e.getIn().getHeader(EXPORT_ACTION, String.class));
+        JobEvent.providerJobBuilder(e).timetableAction(action).state(State.FAILED).build();
+        if (e.getIn().getHeader(WORKLOW, String.class) != null) {
+            createMail.createMail(e, "GTFS", TimetableAction.EXPORT, false);
+        }
     }
 
 }
