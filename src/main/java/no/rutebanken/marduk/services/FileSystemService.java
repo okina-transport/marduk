@@ -39,6 +39,8 @@ import static no.rutebanken.marduk.Constants.*;
 @Service
 public class FileSystemService {
 
+    public static final String TEMPLATE_EXPORT_DIFF_DIRECTORY_PREFIX = "template-";
+
     @Value("${tiamat.storage.path:/srv/docker-data/data/tiamat}")
     private String tiamatStoragePath;
 
@@ -47,6 +49,9 @@ public class FileSystemService {
 
     @Value("${fares.storage.path:/srv/docker-data/data/fares}")
     private String faresStoragePath;
+
+    @Value("${export-diff.storage.path:/srv/docker-data/data/export-diff}")
+    private String exportDiffStoragePath;
 
     @Value("${uttu.storage.path:/srv/docker-data/data/uttu}")
     private Path uttuStoragePath;
@@ -331,6 +336,29 @@ public class FileSystemService {
             logger.error("Récupération/Création fichier localStorage: {}", e.getMessage());
             throw new IllegalArgumentException("Nom du fichier:" + fileName);
         }
+    }
+
+    /**
+     * Path of the last export of a template, kept to be compared with the next one.
+     */
+    public Path getPreviousExportPath(String referential, long templateId) {
+        return getTemplateExportDiffDirectory(referential, templateId).resolve("previous.zip");
+    }
+
+    /**
+     * Directory of the last export and of the last diff of a template.
+     * Template ids are only unique within a referential, hence the referential in the path.
+     */
+    public Path getTemplateExportDiffDirectory(String referential, long templateId) {
+        return getExportDiffDirectory(referential).resolve(TEMPLATE_EXPORT_DIFF_DIRECTORY_PREFIX + templateId);
+    }
+
+    /**
+     * Directory of export diffs of a referential, with one subdirectory by template.
+     * Stored in a dedicated storage, apart from job directories that old jobs purges delete.
+     */
+    public Path getExportDiffDirectory(String referential) {
+        return Paths.get(exportDiffStoragePath, referential);
     }
 
     public boolean deleteDirectoryFromStorage(String directory) {

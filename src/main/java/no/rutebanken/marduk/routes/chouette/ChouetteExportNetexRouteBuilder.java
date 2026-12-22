@@ -20,6 +20,7 @@ import no.rutebanken.marduk.domain.Provider;
 import no.rutebanken.marduk.routes.chouette.json.Parameters;
 import no.rutebanken.marduk.routes.status.JobEvent;
 import no.rutebanken.marduk.services.UserActionsLoggingService;
+import no.rutebanken.marduk.services.processors.ExportDiffProcessor;
 import org.apache.camel.Exchange;
 import org.apache.camel.LoggingLevel;
 import org.apache.camel.component.http.HttpMethods;
@@ -47,23 +48,28 @@ public class ChouetteExportNetexRouteBuilder extends AbstractChouetteRouteBuilde
     private final ExportToConsumersProcessor exportToConsumersProcessor;
     private final UpdateExportTemplateProcessor updateExportTemplateProcessor;
     private final CreateMail createMail;
-    private final String lugUrl;
     private final UserActionsLoggingService userActionsLoggingService;
     private final ExportTemplateStatusUpdater exportTemplateStatusUpdater;
+    private final ExportDiffProcessor exportDiffProcessor;
 
-    public ChouetteExportNetexRouteBuilder(@Value("${chouette.url}") String chouetteUrl, @Value("${chouette.netex.export.stops:false}") boolean exportStops, @Value("${google.publish.public:false}") boolean publicPublication,
-                                           ExportToConsumersProcessor exportToConsumersProcessor, UpdateExportTemplateProcessor updateExportTemplateProcessor, CreateMail createMail,
-                                           @Value("${lug.url}")String lugUrl, UserActionsLoggingService userActionsLoggingService,
-                                           ExportTemplateStatusUpdater exportTemplateStatusUpdater) {
+    public ChouetteExportNetexRouteBuilder(@Value("${chouette.url}") String chouetteUrl,
+                                           @Value("${chouette.netex.export.stops:false}") boolean exportStops,
+                                           @Value("${google.publish.public:false}") boolean publicPublication,
+                                           ExportToConsumersProcessor exportToConsumersProcessor,
+                                           UpdateExportTemplateProcessor updateExportTemplateProcessor,
+                                           CreateMail createMail,
+                                            UserActionsLoggingService userActionsLoggingService,
+                                           ExportTemplateStatusUpdater exportTemplateStatusUpdater,
+                                           ExportDiffProcessor exportDiffProcessor) {
         this.chouetteUrl = chouetteUrl;
         this.exportStops = exportStops;
         this.publicPublication = publicPublication;
         this.exportToConsumersProcessor = exportToConsumersProcessor;
         this.updateExportTemplateProcessor = updateExportTemplateProcessor;
         this.createMail = createMail;
-        this.lugUrl = lugUrl;
         this.userActionsLoggingService = userActionsLoggingService;
         this.exportTemplateStatusUpdater = exportTemplateStatusUpdater;
+        this.exportDiffProcessor = exportDiffProcessor;
     }
 
     @Override
@@ -192,6 +198,7 @@ public class ChouetteExportNetexRouteBuilder extends AbstractChouetteRouteBuilde
                     .setHeader(FILE_HANDLE, simple(MERGED_NETEX_ROOT_DIR + "/${header." + CHOUETTE_REFERENTIAL + "}-" + CURRENT_AGGREGATED_NETEX_FILENAME))
 
                 .end()
+                    .process(exportDiffProcessor)
                     .process(exportToConsumersProcessor)
                     .to("direct:updateExportToConsumerStatus")
                     .log(LoggingLevel.INFO, "Upload to consumers and blob store completed")

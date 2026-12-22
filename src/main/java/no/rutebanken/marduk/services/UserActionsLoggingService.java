@@ -104,6 +104,7 @@ public class UserActionsLoggingService {
         Map<String, String> exportParams = new HashMap<>();
         exportParams.put (EXPORT_EXTERNAL_IDS, exchange.getIn().getHeader(EXPORT_EXTERNAL_IDS, String.class));
         exportParams.put(EXPORT_GENERATED_MISSING_QUAYS, exchange.getIn().getHeader(EXPORT_GENERATED_MISSING_QUAYS, String.class));
+        exportParams.put(GENERATE_EXPORT_DIFF, exchange.getIn().getHeader(GENERATE_EXPORT_DIFF, String.class));
 
         try {
             LogContentDto content = new LogContentDto();
