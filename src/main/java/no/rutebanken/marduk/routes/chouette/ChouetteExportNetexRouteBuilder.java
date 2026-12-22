@@ -48,22 +48,25 @@ public class ChouetteExportNetexRouteBuilder extends AbstractChouetteRouteBuilde
     private final ExportToConsumersProcessor exportToConsumersProcessor;
     private final UpdateExportTemplateProcessor updateExportTemplateProcessor;
     private final CreateMail createMail;
-    private final String lugUrl;
     private final UserActionsLoggingService userActionsLoggingService;
     private final ExportTemplateStatusUpdater exportTemplateStatusUpdater;
     private final ExportDiffProcessor exportDiffProcessor;
 
-    public ChouetteExportNetexRouteBuilder(@Value("${chouette.url}") String chouetteUrl, @Value("${chouette.netex.export.stops:false}") boolean exportStops, @Value("${google.publish.public:false}") boolean publicPublication,
-                                           ExportToConsumersProcessor exportToConsumersProcessor, UpdateExportTemplateProcessor updateExportTemplateProcessor, CreateMail createMail,
-                                           @Value("${lug.url}")String lugUrl, UserActionsLoggingService userActionsLoggingService,
-                                           ExportTemplateStatusUpdater exportTemplateStatusUpdater, ExportDiffProcessor exportDiffProcessor) {
+    public ChouetteExportNetexRouteBuilder(@Value("${chouette.url}") String chouetteUrl,
+                                           @Value("${chouette.netex.export.stops:false}") boolean exportStops,
+                                           @Value("${google.publish.public:false}") boolean publicPublication,
+                                           ExportToConsumersProcessor exportToConsumersProcessor,
+                                           UpdateExportTemplateProcessor updateExportTemplateProcessor,
+                                           CreateMail createMail,
+                                            UserActionsLoggingService userActionsLoggingService,
+                                           ExportTemplateStatusUpdater exportTemplateStatusUpdater,
+                                           ExportDiffProcessor exportDiffProcessor) {
         this.chouetteUrl = chouetteUrl;
         this.exportStops = exportStops;
         this.publicPublication = publicPublication;
         this.exportToConsumersProcessor = exportToConsumersProcessor;
         this.updateExportTemplateProcessor = updateExportTemplateProcessor;
         this.createMail = createMail;
-        this.lugUrl = lugUrl;
         this.userActionsLoggingService = userActionsLoggingService;
         this.exportTemplateStatusUpdater = exportTemplateStatusUpdater;
         this.exportDiffProcessor = exportDiffProcessor;
