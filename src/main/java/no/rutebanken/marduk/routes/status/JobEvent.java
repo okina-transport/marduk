@@ -35,7 +35,7 @@ public class JobEvent {
 
     public enum JobDomain {TIMETABLE, GRAPH, TIMETABLE_PUBLISH}
 
-    public enum TimetableAction {FILE_TRANSFER, FILE_CLASSIFICATION, FILE_ANALYZE, IMPORT, IMPORT_UTTU, IMPORT_NETEX, EXPORT, VALIDATION_LEVEL_1, VALIDATION_LEVEL_2, CLEAN, DATASPACE_TRANSFER, EXPORT_NETEX, EXPORT_NETEX_FARES, EXPORT_CONCERTO, BUILD_MAP_MATCHING, EXPORT_TO_CONSUMER, EXPORT_GTFS_MERGED, EXPORT_NETEX_MERGED, IMPORT_FARES, TH_SM_GENERATION}
+    public enum TimetableAction {FILE_TRANSFER, FILE_CLASSIFICATION, FILE_ANALYZE, IMPORT, IMPORT_UTTU, IMPORT_NETEX, EXPORT, VALIDATION_LEVEL_1, VALIDATION_LEVEL_2, CLEAN, DATASPACE_TRANSFER, EXPORT_NETEX, EXPORT_NETEX_FARES, EXPORT_CONCERTO, BUILD_MAP_MATCHING, EXPORT_TO_CONSUMER, EXPORT_GTFS_MERGED, EXPORT_NETEX_MERGED, IMPORT_FARES}
 
     public enum State {PENDING, STARTED, TIMEOUT, FAILED, OK, DUPLICATE, CANCELLED}
 
@@ -68,10 +68,6 @@ public class JobEvent {
     public Status lugStatus;
 
     public Boolean flexible;
-
-    public String triggerOrigin;
-
-    public String metrics;
 
     private JobEvent() {
     }
@@ -193,16 +189,6 @@ public class JobEvent {
 
         public Builder flexible(Boolean flexible) {
             jobEvent.flexible = flexible;
-            return this;
-        }
-
-        public Builder triggerOrigin(String triggerOrigin) {
-            jobEvent.triggerOrigin = triggerOrigin;
-            return this;
-        }
-
-        public Builder metrics(String metrics) {
-            jobEvent.metrics = metrics;
             return this;
         }
 

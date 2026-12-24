@@ -36,6 +36,4 @@ public interface ProviderRepository {
     String getReferential(Long id);
 
     Provider findByName(String name);
-
-    Optional<Provider> getByReferential(String referential);
 }

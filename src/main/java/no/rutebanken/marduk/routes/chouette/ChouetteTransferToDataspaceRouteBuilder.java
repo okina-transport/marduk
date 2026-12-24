@@ -40,7 +40,6 @@ import static no.rutebanken.marduk.Constants.PROVIDER_ID;
 import static no.rutebanken.marduk.Constants.RECIPIENTS;
 import static no.rutebanken.marduk.Constants.WORKLOW;
 import static no.rutebanken.marduk.utils.Utils.getLastPathElementOfUrl;
-import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_CHOUETTE_TH_SM_GENERATION_ON_TRANSFER;
 import static no.rutebanken.marduk.utils.constants.RouteDeclarationConstants.ROUTE_UPDATE_STATUS;
 
 /**
@@ -109,10 +108,6 @@ public class ChouetteTransferToDataspaceRouteBuilder extends AbstractChouetteRou
 	            		e.getIn().setHeader(Constants.PROVIDER_ID, currentProvider.chouetteInfo.migrateDataToProvider);
 					})
 					.to("direct:checkScheduledJobsBeforeTriggeringRBSpaceValidation")
-					// Regenerate the TH SM file of the transferred referential, asynchronously so it cannot fail the transfer.
-					// Last step of the branch: a rollback of an earlier step must not trigger a second generation on redelivery
-					.wireTap(ROUTE_CHOUETTE_TH_SM_GENERATION_ON_TRANSFER)
-				.endChoice()
  		        .when(simple("${header.action_report_result} == 'NOK'"))
  		        	.log(LoggingLevel.INFO,correlation() + "Transfer failed")
 				 	.process(this::setStateAndSendMailFailed)

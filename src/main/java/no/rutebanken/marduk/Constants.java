@@ -239,10 +239,5 @@ public class Constants {
     public static final String INPUT_OFFER_ZIP_FILE_PATH = "inputOfferZipFilePath";
 
     public static final String UTTU_JOB_ID = "UttuJobId";
-
-    public static final String TH_SM_ORIGIN = "ThSmOrigin";
-    public static final String TH_SM_GENERATION_ID = "ThSmGenerationId";
-    public static final String TH_SM_LAST_POLL_ERROR = "ThSmLastPollError";
-    public static final String LOOP_COUNTER = "loopCounter";
 }
 
