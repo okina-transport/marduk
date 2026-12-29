@@ -164,7 +164,7 @@ public class FaresGtfsImportRouteBuilder extends AbstractChouetteRouteBuilder {
                     .when(and(exchangeProperty(STATUS).isEqualTo(NOT_FOUND), header(FARES_GTFS_IMPORT_STARTED).isNull(),
                             header(FARES_GTFS_IMPORT_EXPECTED).isEqualTo(true)))
                         .log(LoggingLevel.WARN, correlation() + "No GTFS fares import job for folder ${header." + FARES_GTFS_IMPORT_FOLDER + "}: the fares files were not imported")
-                        .setProperty(MESSAGE, constant(FARES_GTFS_IMPORT_NOT_LAUNCHED))
+                        .setProperty(MESSAGE, simple(FARES_GTFS_IMPORT_NOT_LAUNCHED + " : aucun import trouvé dans le référentiel tarifaire pour le job ${header." + FARES_GTFS_IMPORT_FOLDER + "}"))
                         .process(e -> buildFaresImportEvent(e, State.FAILED))
                         .to(ROUTE_UPDATE_STATUS)
                     .when(and(exchangeProperty(STATUS).isEqualTo(NOT_FOUND), header(FARES_GTFS_IMPORT_STARTED).isNull()))

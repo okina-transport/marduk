@@ -3,6 +3,8 @@ package no.rutebanken.marduk.services;
 import no.rutebanken.marduk.security.TokenService;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.core.io.ByteArrayResource;
@@ -20,6 +22,7 @@ import java.util.Optional;
 
 @Service
 public class FaresGtfsImportService {
+    private static final Logger log = LoggerFactory.getLogger(FaresGtfsImportService.class);
 
     private static final String HEADER_PROVIDER = "provider";
     private static final String HEADER_FOLDER = "folder";
@@ -45,6 +48,7 @@ public class FaresGtfsImportService {
             return Optional.ofNullable(restTemplate.exchange(faresUrl + "/import/gtfs/jobs/{folder}", HttpMethod.GET, new HttpEntity<>(headers),
                     FaresImportJob.class, folder).getBody());
         } catch (HttpClientErrorException.NotFound e) {
+            log.warn("No GTFS fares import job of folder {} for {} at {}", folder, provider, faresUrl);
             return Optional.empty();
         }
     }
