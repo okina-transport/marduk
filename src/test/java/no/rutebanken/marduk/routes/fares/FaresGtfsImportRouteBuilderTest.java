@@ -322,7 +322,7 @@ class FaresGtfsImportRouteBuilderTest extends MardukRouteBuilderIntegrationTestB
         pollStatusQueue.assertIsSatisfied(100);
         assertThat(event(0).state).isEqualTo(JobEvent.State.FAILED);
         assertThat(event(0).externalId).isNull();
-        assertThat(event(0).description).isEqualTo(MessageConstants.FARES_GTFS_IMPORT_NOT_LAUNCHED);
+        assertThat(event(0).description).isEqualTo(MessageConstants.FARES_GTFS_IMPORT_NOT_LAUNCHED + " : aucun import trouvé dans le référentiel tarifaire pour le job 42");
     }
 
     @Test

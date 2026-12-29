@@ -21,9 +21,9 @@ import no.rutebanken.marduk.exceptions.FileValidationException;
 import no.rutebanken.marduk.exceptions.MardukException;
 import no.rutebanken.marduk.routes.file.beans.FileTypeClassifierBean;
 import no.rutebanken.marduk.routes.file.beans.GtfsFileInputWithParameters;
-import no.rutebanken.marduk.services.FaresGtfsVersion;
 import no.rutebanken.marduk.routes.file.gtfs.StopTimesParser;
 import no.rutebanken.marduk.services.BlobStoreService;
+import no.rutebanken.marduk.services.FaresGtfsVersion;
 import no.rutebanken.marduk.services.FileSystemService;
 import org.apache.camel.Exchange;
 import org.apache.commons.collections4.CollectionUtils;
@@ -52,6 +52,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.FileSystem;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -73,6 +74,10 @@ public class ZipFileUtils {
             "fare_leg_rules.txt",
             "fare_transfer_rules.txt",
             "fare_leg_join_rules.txt"
+    );
+    private static final List<String> FARES_V1_FILES = Arrays.asList(
+            "fare_attributes.txt",
+            "fare_rules.txt"
     );
     private static final List<String> FLEX_FILES = Arrays.asList(
             "booking_rules.txt",
@@ -536,7 +541,10 @@ public class ZipFileUtils {
                             file = transformGtfsFiles(params);
                         }
 
-                        restoreNonStandardFiles(originalGtfsFile, file);
+                        restoreFiles(originalGtfsFile, file, NON_STANDARD_PASSTHROUGH_FILES, content -> true);
+                        if (!Boolean.FALSE.equals(importFareFiles)) {
+                            restoreFiles(originalGtfsFile, file, FARES_V1_FILES, ZipFileUtils::hasOnlyHeader);
+                        }
                     }
                 } catch (Exception e) {
                     throw new FileValidationException("GTFS conversion failed", e);
@@ -548,14 +556,18 @@ public class ZipFileUtils {
         return file;
     }
 
-    private static void restoreNonStandardFiles(File sourceZip, File targetZip) {
-        for (String fileName : NON_STANDARD_PASSTHROUGH_FILES) {
+    private static boolean hasOnlyHeader(byte[] content) {
+        return new String(content, StandardCharsets.UTF_8).lines().filter(StringUtils::isNotBlank).count() == 1;
+    }
+
+    private static void restoreFiles(File sourceZip, File targetZip, List<String> fileNames, Predicate<byte[]> restorable) {
+        for (String fileName : fileNames) {
             try {
                 ByteArrayOutputStream content;
                 try (FileInputStream fis = new FileInputStream(sourceZip)) {
                     content = extractFileFromZipFile(fis, fileName);
                 }
-                if (content == null) {
+                if (content == null || !restorable.test(content.toByteArray())) {
                     continue;
                 }
                 byte[] bytes = ensureTrailingLineTerminator(content.toByteArray());
@@ -568,7 +580,7 @@ public class ZipFileUtils {
                     }
                 }
             } catch (Exception e) {
-                logger.warn("Unable to restore non-standard file '{}' in the transformed GTFS archive", fileName, e);
+                logger.warn("Unable to restore file '{}' in the transformed GTFS archive", fileName, e);
             }
         }
     }
