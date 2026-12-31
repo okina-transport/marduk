@@ -38,7 +38,6 @@ public class KafkaRouteBuilder extends BaseRouteBuilder {
         } else {
             from(ROUTE_SEND_EXPORT_STATUS_TO_KAFKA)
                     .log(LoggingLevel.WARN, "Sending export status to Kafka is disabled")
-                    .to("stub:nowhere") // does nothing but is required otherwise camel crash @ start-up
                     .end();
         }
 
@@ -54,7 +53,6 @@ public class KafkaRouteBuilder extends BaseRouteBuilder {
         } else {
             from(ROUTE_SEND_EXPORT_STATUS_TO_CONSUMER_TO_KAFKA)
                     .log(LoggingLevel.WARN, "Sending export to consumer status to Kafka is disabled")
-                    .to("stub:nowhere") // does nothing but is required otherwise camel crash @ start-up
                     .end();
         }
     }
