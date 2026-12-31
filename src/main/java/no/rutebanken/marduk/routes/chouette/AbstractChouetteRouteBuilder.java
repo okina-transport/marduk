@@ -16,6 +16,9 @@
 
 package no.rutebanken.marduk.routes.chouette;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Strings;
 import no.rutebanken.marduk.Constants;
 import no.rutebanken.marduk.domain.Provider;
@@ -30,8 +33,11 @@ import org.apache.hc.core5.http.ContentType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
@@ -62,19 +68,30 @@ public abstract class AbstractChouetteRouteBuilder extends BaseRouteBuilder {
         }
 	}
 
-	protected void toGenericChouetteMultipart(Exchange exchange) {
+	protected void toGenericChouetteMultipart(Exchange exchange) throws IOException {
 	    String jsonPart = exchange.getIn().getHeader(JSON_PART, String.class);
 	    if (Strings.isNullOrEmpty(jsonPart)) {
 	        throw new IllegalArgumentException("No json data");
 	    }
 	
 	    MultipartEntityBuilder entityBuilder = MultipartEntityBuilder.create();
-	    entityBuilder.addBinaryBody("parameters", exchange.getIn().getHeader(JSON_PART, String.class).getBytes(), ContentType.DEFAULT_BINARY, "parameters.json");
+	    entityBuilder.addBinaryBody("parameters", addExportScope(jsonPart, exchange.getIn().getHeader(CURRENT_EXPORT, String.class)).getBytes(), ContentType.DEFAULT_BINARY, "parameters.json");
 
         Message message = exchange.getMessage();
         message.setBody(entityBuilder.build());
 	    message.setHeaders(exchange.getIn().getHeaders());
 	    message.setHeader(Exchange.CONTENT_TYPE, simple("multipart/form-data"));
+	}
+
+	static String addExportScope(String jsonPart, String currentExport) throws IOException {
+		List<Map<String, String>> exportScope = Strings.isNullOrEmpty(currentExport) ? null : new ExportJsonMapper().fromJson(currentExport).getExportScope();
+		if (exportScope == null || exportScope.isEmpty()) {
+			return jsonPart;
+		}
+		ObjectMapper mapper = new ObjectMapper();
+		JsonNode job = mapper.readTree(jsonPart);
+		job.get("parameters").forEach(parameters -> ((ObjectNode) parameters).set("export_scope", mapper.valueToTree(exportScope)));
+		return mapper.writeValueAsString(job);
 	}
 
 	protected void toImportMultipart(Exchange exchange) {
