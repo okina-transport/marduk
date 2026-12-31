@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Map;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ExportTemplate implements Serializable {
@@ -43,7 +44,17 @@ public class ExportTemplate implements Serializable {
     private boolean serviceJourneyTripObjectName;
     private boolean includeFlex;
 
+    private List<Map<String, String>> exportScope;
 
+
+
+    public List<Map<String, String>> getExportScope() {
+        return exportScope;
+    }
+
+    public void setExportScope(List<Map<String, String>> exportScope) {
+        this.exportScope = exportScope;
+    }
 
     public Long getId() {
         return id;
